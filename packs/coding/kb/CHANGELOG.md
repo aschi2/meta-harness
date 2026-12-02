@@ -2,6 +2,13 @@
 
 Newest first — new entries go at the top, with a unique heading (date + short slug). `/harness-update` scopes upgrades to the entries above a manifest's recorded `kbEntry`.
 
+## 2026-12-01 — project MCP and cloud review refresh
+
+- harness-targets: correct Codex MCP emission to trusted-project configuration; re-verify the combined 32 KiB instruction budget.
+- team-workflows: distinguish Code Review findings from Claude Ship policy-based Approvals and PR Steward; preserve explicit publishing and merge authorization.
+- scheduler-recipes (base knowledge): re-verify Claude cloud scheduled tasks and Codex automations; document subscription authentication, CLI management, and default connector inclusion.
+- Generated harness impact: emit project MCP configuration when needed and recheck review authority; run /harness-update on affected repositories.
+
 ## 2026-11-03 — portable path examples
 
 - automation-surface: remove a machine-home path literal from the public package; editorial wording only, with no change to the portability guidance.

@@ -1,6 +1,6 @@
 ---
 topic: scheduler-recipes
-reviewed: 2026-11-03
+reviewed: 2026-12-01
 ---
 
 # Configure a maintenance schedule
@@ -67,14 +67,16 @@ Sources: GitHub [schedule event](https://docs.github.com/en/actions/reference/wo
 
 Sources: GitLab [scheduled pipelines](https://docs.gitlab.com/ci/pipelines/schedules/), [job rules](https://docs.gitlab.com/ci/yaml/#rulesif), [variables](https://docs.gitlab.com/ci/variables/), [job-token push setting](https://docs.gitlab.com/ci/jobs/ci_job_token/#allow-git-push-requests-to-your-project-repository); accessed 2026-11-03.
 
+Sections 7–8 re-verified 2026-12-01; sections 1–6 retain their 2026-11-03 source checks.
+
 ## 7. Claude cloud `/schedule`
 
-- Configure: the user runs `/schedule` in an authenticated local Claude Code session, supplies the role prompt, repository, environment, and cadence, then reviews the saved task. Current docs call routines scheduled tasks. Custom five-field cron uses UTC unless a `CRON_TZ=` prefix specifies otherwise; intervals shorter than hourly are rejected.
+- Configure: the user runs `/schedule` in a local Claude Code session authenticated with a claude.ai subscription, supplies the role prompt, repository, environment, and cadence, then reviews the saved task. Current docs call routines cloud scheduled tasks; `/routines` remains an alias. Manage with `/schedule list`, `update`, or `run` (v2.1.227+). Custom five-field cron uses UTC unless a `CRON_TZ=` prefix specifies otherwise; intervals shorter than hourly are rejected.
 - Machine-awake/cloud: cloud tasks run on Anthropic infrastructure or a configured organization-hosted environment. No open laptop is needed; organization policy, usage limits, and permission prompts can block execution. `/schedule` itself is unavailable inside cloud sessions.
-- Secrets: use the environment's documented network-secrets mechanism for API keys, and include only needed connectors. Do not paste tokens into the prompt.
+- Secrets: use the environment's documented network-secrets mechanism for API keys, and remove unneeded connectors: all connected connectors are included by default and can perform writes. Do not paste tokens into the prompt.
 - Repo writes: this product currently selects connected GitHub repositories. Authorize that identity for branch push and PR creation; local credentials and transcripts do not become cloud resources. This provider constraint is not a core forge requirement.
 
-Source: [Claude scheduled tasks](https://code.claude.com/docs/en/routines), accessed 2026-11-03; research preview, so behavior and limits may change.
+Source: [Claude scheduled tasks](https://code.claude.com/docs/en/routines), accessed 2026-12-01; research preview, so behavior and limits may change.
 
 ## 8. Codex automations
 
@@ -83,4 +85,4 @@ Source: [Claude scheduled tasks](https://code.claude.com/docs/en/routines), acce
 - Secrets: authenticate the app and provide only the job's authorized credentials through a tested runtime mechanism. An automation-specific secret-vault or injection interface is **UNVERIFIED** in the cited page; do not invent one or embed secrets in prompts.
 - Repo writes: the task's sandbox must permit checkout edits. Remote publication additionally needs authorized forge tooling and credentials; scheduling alone grants neither. Preserve the user's default sandbox boundaries.
 
-Source: official OpenAI [Codex automations URL](https://developers.openai.com/codex/app/automations/), currently redirecting to [Scheduled tasks](https://learn.chatgpt.com/docs/automations?surface=app); accessed 2026-11-03.
+Source: official OpenAI [Codex automations URL](https://developers.openai.com/codex/app/automations/), currently redirecting to [Scheduled tasks](https://learn.chatgpt.com/docs/automations?surface=app); accessed 2026-12-01.
