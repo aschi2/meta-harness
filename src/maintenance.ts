@@ -1,9 +1,9 @@
 import { configDirectory } from "./config.ts";
 import type { spawn } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { readHarness } from "./apply.ts";
 import {
   applyWrites,
@@ -130,6 +130,23 @@ async function state(targetPath: string, packageRoot = PACKAGE_ROOT) {
   for (const settings of Object.values(config.roles))
     parseCron(settings.cadence);
   return { target, manifest, packs, roles, config };
+}
+
+function protectedRunPaths(
+  current: Awaited<ReturnType<typeof state>>,
+  config: ReturnType<typeof parseMaintenanceUser>,
+) {
+  return [
+    ...(config.protectedPaths ?? []),
+    ...current.packs.flatMap((pack) => pack.manifest.ownerPaths ?? []),
+    ...Object.entries(current.manifest.files)
+      .filter(([, record]) => record.mode === "owner")
+      .map(([path]) => path),
+  ];
+}
+
+function retainedEvidencePath(branch: string): string {
+  return `.harness/maintenance/evidence/${branch.replaceAll("/", "-")}.md`;
 }
 
 export function maintenanceUserConfigPath(configPath?: string): string {
@@ -276,17 +293,25 @@ export function changedLines(numstat: string): number {
   return total;
 }
 
+function normalizeHeading(heading: string): string {
+  return heading
+    .trim()
+    .replace(/[.:;,!?]+$/, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 export function validateEvidence(
   evidence: string,
   requiredEvidence: string[],
 ): void {
   const headings = new Set(
     [...evidence.matchAll(/^#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/gm)].map(
-      (match) => match[1]?.trim().toLowerCase(),
+      (match) => normalizeHeading(match[1] ?? ""),
     ),
   );
   const missing = requiredEvidence.filter(
-    (required) => !headings.has(required.trim().toLowerCase()),
+    (required) => !headings.has(normalizeHeading(required)),
   );
   if (missing.length)
     throw new Error(
@@ -650,43 +675,14 @@ export async function maintenanceRun(
       ["git", "update-ref", `refs/heads/${branch}`, record.commit, previous],
       current.target,
     );
-    const rawDiff = await command(
+    const { rawDiff, lines } = await maintenanceDiff(
       run,
-      [
-        "git",
-        "diff",
-        "--raw",
-        "--no-renames",
-        "--no-abbrev",
-        "-z",
-        baseCommit,
-        record.commit,
-      ],
       current.target,
+      baseCommit,
+      record.commit,
     );
-    validateChangedPaths(rawDiff, [
-      ...(config.protectedPaths ?? []),
-      ...current.packs.flatMap((pack) => pack.manifest.ownerPaths ?? []),
-      ...Object.entries(current.manifest.files)
-        .filter(([, record]) => record.mode === "owner")
-        .map(([path]) => path),
-    ]);
-    const numstat = await command(
-      run,
-      [
-        "git",
-        "diff",
-        "--numstat",
-        "--no-renames",
-        "--no-ext-diff",
-        "--no-textconv",
-        "-z",
-        baseCommit,
-        record.commit,
-      ],
-      current.target,
-    );
-    record.changedLines = changedLines(numstat);
+    validateChangedPaths(rawDiff, protectedRunPaths(current, config));
+    record.changedLines = lines;
     if (!rawDiff) {
       record.outcome = "no-changes";
       return record;
@@ -700,6 +696,12 @@ export async function maintenanceRun(
     if (record.verify)
       body += `\n\n## Owner verification\n\nExit code: ${record.verify.exitCode}\n\nStdout:\n\n${record.verify.stdout}\n\nStderr:\n\n${record.verify.stderr}\n`;
     await writeExclusive(bodyFile, body);
+    const retainedEvidence = await safePath(
+      current.target,
+      retainedEvidencePath(branch),
+    );
+    await mkdir(dirname(retainedEvidence), { recursive: true });
+    await writeExclusive(retainedEvidence, verifiedEvidence);
     await readRegularFile(bodyFile);
     const acceptedPatchId = await patchId(run, current.target, record.commit);
     if (acceptedPatchId) record.patchId = acceptedPatchId;
@@ -772,6 +774,152 @@ export async function maintenanceRun(
     }
   }
   return record;
+}
+
+async function maintenanceDiff(
+  run: Execute,
+  target: string,
+  base: string,
+  commit: string,
+) {
+  const diff = [
+    "git",
+    "diff",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "-z",
+  ];
+  const rawDiff = await command(
+    run,
+    [...diff, "--raw", "--no-abbrev", base, commit],
+    target,
+  );
+  const numstat = await command(
+    run,
+    [...diff, "--numstat", base, commit],
+    target,
+  );
+  return { rawDiff, lines: changedLines(numstat) };
+}
+
+export async function checkMaintenanceOutput(
+  target: string,
+  branch: string,
+  configPath?: string,
+): Promise<string[]> {
+  const current = await state(target);
+  const path = maintenanceUserConfigPath(configPath);
+  const configContent = await readRegularFile(path);
+  if (configContent === undefined)
+    throw new Error(`Missing owner config: ${path}`);
+  const config = parseMaintenanceUser(JSON.parse(configContent));
+  const log = parseRunLog(
+    (await readRegularFile(await safePath(current.target, RUN_LOG))) ?? "",
+  );
+  const record = log.records.findLast((entry) => entry.branch === branch);
+  const started = log.started.findLast((entry) => entry.branch === branch);
+  if (!record || !started || started.startedAt !== record.startedAt)
+    return [
+      ...log.warnings,
+      `${branch}: missing matching start and finish records`,
+    ];
+  const errors = [...log.warnings];
+  const role = findRole(current.roles, record.role);
+  const run = createExecute();
+  const worktrees = await command(
+    run,
+    ["git", "worktree", "list", "--porcelain", "-z"],
+    current.target,
+  );
+  const worktreeExists = await lstat(started.worktree).then(
+    () => true,
+    (error: unknown) => {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "ENOENT"
+      )
+        return false;
+      throw error;
+    },
+  );
+  if (
+    worktreeExists ||
+    worktrees.split("\0").includes(`worktree ${started.worktree}`)
+  )
+    errors.push(`${branch}: worktree cleanup incomplete`);
+  if (record.outcome === "failed")
+    errors.push(`${branch}: ${record.error ?? "run failed"}`);
+  if (
+    (config.verify && record.verify?.exitCode !== 0) ||
+    (record.verify && record.verify.exitCode !== 0)
+  )
+    errors.push(`${branch}: owner verification did not pass`);
+  if (record.changedLines > role.perRun.maxChangedLines)
+    errors.push(`${branch}: changed-line limit exceeded`);
+  if (
+    record.publish &&
+    (record.outcome !== "published" ||
+      !config.publish ||
+      role.perRun.maxPullRequests === 0 ||
+      record.changedLines > role.perRun.maxChangedLines)
+  )
+    errors.push(`${branch}: publication outside run limits`);
+  if (record.outcome === "published" && record.publish?.exitCode !== 0)
+    errors.push(`${branch}: missing successful publisher result`);
+  if (record.outcome === "no-changes") {
+    const branchExists =
+      (
+        await run(
+          ["git", "show-ref", "--verify", "--quiet", `refs/heads/${branch}`],
+          current.target,
+        )
+      ).exitCode === 0;
+    if (branchExists || record.changedLines !== 0)
+      errors.push(`${branch}: no-op left a branch or recorded changes`);
+  }
+
+  if (record.outcome === "branch-kept" || record.outcome === "published") {
+    if (!record.commit)
+      return [...errors, `${branch}: missing retained commit`];
+    const actual = await command(
+      run,
+      ["git", "rev-parse", `refs/heads/${branch}`],
+      current.target,
+    );
+    if (actual !== record.commit)
+      errors.push(`${branch}: retained branch differs from log`);
+    const { rawDiff, lines } = await maintenanceDiff(
+      run,
+      current.target,
+      `${record.commit}^`,
+      record.commit,
+    );
+    if (
+      !rawDiff ||
+      lines !== record.changedLines ||
+      lines > role.perRun.maxChangedLines
+    )
+      errors.push(`${branch}: retained diff fails changed-line checks`);
+    try {
+      validateChangedPaths(rawDiff, protectedRunPaths(current, config));
+    } catch (error) {
+      errors.push(errorMessage(error));
+    }
+    try {
+      const evidence = await readRegularFile(
+        await safePath(current.target, retainedEvidencePath(branch)),
+      );
+      if (evidence === undefined)
+        throw new Error(`${branch}: missing retained evidence`);
+      validateEvidence(evidence, role.requiredEvidence);
+    } catch (error) {
+      errors.push(errorMessage(error));
+    }
+  }
+  return errors;
 }
 
 export async function maintenanceStatus(

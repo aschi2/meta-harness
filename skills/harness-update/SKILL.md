@@ -11,7 +11,7 @@ The agent decides what should change and writes the plan; the core owns classifi
 
 Read the target's `.harness/manifest.json`, current harness files and the bundled `packs/coding/kb/CHANGELOG.md`. Find entries above `kbEntry` (or newer than legacy `kbDate`). No manifest: use `/harness-new` to adopt existing material explicitly.
 
-Re-profile as in `/harness-new`: stack, size, commands, target tools, existing conventions and PRD constraints. Interview only for missing decisions. If knowledge and profile are unchanged and the user requested no change, report that without applying a plan.
+Re-profile as in `/harness-new`: stack, size, commands, target tools, existing conventions and PRD constraints. Interview only for missing decisions. If knowledge and profile are unchanged and the user requested no change, report that without applying a plan. If the target has no `.secure-code/` and the `secure-code` skill is installed, offer `secure-code bootstrap` as in `/harness-new`.
 
 Read current `packs/coding/kb/` topics and matching `packs/coding/kb/languages/*.md` and `packs/coding/kb/archetypes/*.md`. Judge which changes apply; explain contested choices and preserve tailored user intent.
 
@@ -25,6 +25,8 @@ Omitted managed paths remain untouched and tracked. User-deleted paths remain ab
 
 ## 3. Apply and review
 
+Before applying, copy the target’s `.harness/manifest.json`, `.harness/baseline/`, and existing tracked, seed, and planned files to a temporary directory outside the target. Keep their target-relative paths, symlinks, and permissions. Include any additional paths the user asked you to preserve. Include any existing hook settings and symlink destinations used by the plan. Leave absent paths absent in the snapshot.
+
 ```bash
 meta-harness update --plan "<new-plan.json>" --target "<target-dir>"
 meta-harness check --target "<target-dir>"
@@ -33,5 +35,19 @@ meta-harness check --target "<target-dir>"
 If `meta-harness` is not on `PATH`, use the bundled CLI procedure in [CLI access](../cli.md). Resolve the plugin root as documented there; do not call a development source path directly.
 
 The core classifies files and uses `git merge-file` for three-way text merges. Review its report and resulting artifacts. A conflict returns non-zero and writes markers for text conflicts; stop and present the conflict for a user decision. Do not silently resolve it or manually alter manifests/baselines. Feed the user's resolution into a revised plan; symlink/type conflicts are left untouched.
+
+### Output rules
+
+- The plan satisfies the selected pack’s schema and template requirements. Output files, symlinks, and manifest part membership match the applied plan.
+- Omitted paths, seed files, owner files, and identified preserved files retain their prior state. Deleted user files stay absent, and merged files match the core’s three-way merge. Conflicts block completion.
+- The target passes the core check, including any configured instruction budgets.
+
+In the command below, set `skill_dir` to the directory containing the loaded `SKILL.md` and `plugin_root` to its plugin root. See [CLI access](../cli.md) for path resolution. Fix every checker failure and rerun it before reporting success. Use the same core version and overlay as the apply command. If you passed `--overlay`, set `META_HARNESS_OVERLAY` to that path for the checker. Pass any additional protected target files as relative paths after the snapshot argument.
+
+```bash
+bun --no-env-file --config="$plugin_root/src/hook.bunfig.toml" "$skill_dir/scripts/check-output.ts" "<target-dir>" "<plan.json>" "<before-dir>" [protected-relative-path ...]
+```
+
+Review the fit and accuracy of the tailored prose, report completeness, and boundaries around private overlays and machine configuration.
 
 Report changed files, KB entries behind them, preserved deletions, conflicts, profile changes and check results. Do not re-run private overlays or modify shared machine configuration.

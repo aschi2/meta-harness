@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, lstat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, lstat, realpath, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { overlayDirectory } from "./overlay.ts";
 import { loadPack, PACKAGE_ROOT } from "./packs.ts";
@@ -9,9 +9,15 @@ import {
   type RuleOptions,
   type RuleSource,
 } from "./rule-sources.ts";
-import { parsePackManifest, relativeFile } from "./schema.ts";
+import {
+  parseCommandRuleFixture,
+  parsePackManifest,
+  relativeFile,
+} from "./schema.ts";
+import { SHELL_TOOLS } from "./hook-context.ts";
 import { astGrepArgs } from "./code-rules.ts";
-import { safePath } from "./files.ts";
+import { diskFile, safePath } from "./files.ts";
+import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 
 export type LearnKind = "command" | "code";
@@ -26,12 +32,14 @@ export interface LearnReport {
   output: string[];
 }
 
+const STARTER_MESSAGE = "Replace this starter rule with the intended check.";
+const STARTER_COMMAND = "__META_HARNESS_LEARN_PLACEHOLDER__";
 const TEST_TIMEOUT_MS = 30_000;
 const COMMAND_RULE_TEMPLATE = (id: string) =>
   `export const id = ${JSON.stringify(id)};\n\n` +
   `export function check(context: { command: string }): string | null {\n` +
-  `  if (context.command.includes("__META_HARNESS_LEARN_PLACEHOLDER__"))\n` +
-  `    return "Replace this starter rule with the intended check.";\n` +
+  `  if (context.command.includes("${STARTER_COMMAND}"))\n` +
+  `    return "${STARTER_MESSAGE}";\n` +
   `  return null;\n}\n`;
 
 const COMMAND_FIXTURE_TEMPLATE = (id: string) => ({
@@ -47,7 +55,7 @@ const COMMAND_FIXTURE_TEMPLATE = (id: string) => ({
           tool_name: tool,
           cwd: ".",
           tool_input: {
-            [commandField]: "__META_HARNESS_LEARN_PLACEHOLDER__",
+            [commandField]: STARTER_COMMAND,
           },
         },
         expected: "block",
@@ -67,7 +75,7 @@ const COMMAND_FIXTURE_TEMPLATE = (id: string) => ({
 });
 
 const CODE_RULE_TEMPLATE = (id: string) =>
-  `id: ${id}\nlanguage: TypeScript\nseverity: warning\nmessage: Replace this starter rule with the intended check.\nrule:\n  pattern: TODO\n`;
+  `id: ${id}\nlanguage: TypeScript\nseverity: warning\nmessage: ${STARTER_MESSAGE}\nrule:\n  pattern: TODO\n`;
 const CODE_FIXTURE_TEMPLATE = (id: string) =>
   `id: ${id}\nvalid:\n  - const ready = true\ninvalid:\n  - TODO\n`;
 
@@ -283,11 +291,6 @@ interface AstRuleTest {
   invalid?: unknown[];
 }
 
-interface AstRule {
-  id: string;
-  language?: string;
-}
-
 function objectRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -297,6 +300,7 @@ function objectRecord(value: unknown): Record<string, unknown> | undefined {
 async function runAstRuleTest(
   fixturePath: string,
   rules: Map<string, string>,
+  requireBothExamples = false,
 ): Promise<{ passed: number; failures: string[] }> {
   const parsedFixture = objectRecord(
     Bun.YAML.parse(await Bun.file(fixturePath).text()),
@@ -315,16 +319,25 @@ async function runAstRuleTest(
   )
     throw new Error("code fixture needs valid and/or invalid examples");
 
-  const rule = objectRecord(Bun.YAML.parse(await Bun.file(rulePath).text())) as
-    AstRule | undefined;
+  if (requireBothExamples && (!valid.length || !invalid.length))
+    throw new Error(
+      "code fixture needs both matching and nonmatching examples",
+    );
+
+  const rule = objectRecord(Bun.YAML.parse(await Bun.file(rulePath).text()));
   if (!rule || typeof rule.id !== "string")
     throw new Error("code rule needs an id");
-  const {
-    files: _files,
-    ignores: _ignores,
-    ...inlineRule
-  } = rule as AstRule & Record<string, unknown>;
+  const { files: _files, ignores: _ignores, ...inlineRule } = rule;
   const failures: string[] = [];
+  if (requireBothExamples) {
+    for (const field of ["language", "message"]) {
+      const value = rule[field];
+      if (typeof value !== "string" || !value.trim())
+        failures.push(`${rulePath}: expected a nonempty ${field}`);
+    }
+    if (rule.severity !== "error" && rule.severity !== "warning")
+      failures.push(`${rulePath}: expected error or warning severity`);
+  }
   let passed = 0;
   for (const [expectMatch, cases] of [
     [false, valid],
@@ -396,6 +409,7 @@ async function ruleId(path: string, command: boolean): Promise<string> {
 
 export async function learnTest(
   options: LearnOptions = {},
+  outputRuleId?: string,
 ): Promise<LearnReport> {
   const sources = await sourcesInScope(options);
   const scope =
@@ -412,6 +426,7 @@ export async function learnTest(
     report.failures.push("No rule sources found in scope");
     return report;
   }
+  let foundOutput = false;
   for (const source of selected) {
     const commandRules = new Map<string, string>();
     const codeRules = new Map<string, string>();
@@ -424,6 +439,15 @@ export async function learnTest(
           const id = await ruleId(path, destination === commandRules);
           if (destination.has(id)) throw new Error(`duplicate rule id ${id}`);
           destination.set(id, path);
+          if (id === outputRuleId) {
+            foundOutput = true;
+            const content = await Bun.file(path).text();
+            if (
+              content.includes(STARTER_MESSAGE) ||
+              content.includes(STARTER_COMMAND)
+            )
+              report.failures.push(`${path}: replace the starter rule`);
+          }
         } catch (error) {
           report.failures.push(
             `${path}: ${error instanceof Error ? error.message : String(error)}`,
@@ -438,10 +462,9 @@ export async function learnTest(
       const extension = fixturePath.toLowerCase().split(".").at(-1);
       if (extension === "json") {
         try {
-          const fixture = (await Bun.file(fixturePath).json()) as {
-            ruleId?: string;
-          };
-          if (typeof fixture.ruleId !== "string")
+          const fixtureText = await Bun.file(fixturePath).text();
+          const fixture = objectRecord(JSON.parse(fixtureText));
+          if (typeof fixture?.ruleId !== "string")
             throw new Error("fixture needs ruleId");
           const rulePath = commandRules.get(fixture.ruleId);
           if (!rulePath)
@@ -451,6 +474,35 @@ export async function learnTest(
           commandFixtures.add(fixture.ruleId);
           report.passed += result.passed;
           report.failures.push(...result.failures);
+          if (fixture.ruleId === outputRuleId && !result.failures.length) {
+            if (fixtureText.includes(STARTER_COMMAND))
+              report.failures.push(
+                `${fixturePath}: replace the starter command`,
+              );
+            for (const [index, item] of parseCommandRuleFixture(
+              fixture,
+            ).cases.entries()) {
+              const tool = item.input.tool_name;
+              const toolInput = objectRecord(item.input.tool_input);
+              const command =
+                item.inputShape === "claude"
+                  ? toolInput?.command
+                  : toolInput?.cmd;
+              const validShape =
+                item.inputShape === "claude"
+                  ? tool === "Bash" && typeof command === "string"
+                  : typeof tool === "string" &&
+                    tool !== "Bash" &&
+                    SHELL_TOOLS.has(tool) &&
+                    (typeof command === "string" ||
+                      (Array.isArray(command) &&
+                        command.every((part) => typeof part === "string")));
+              if (!validShape)
+                report.failures.push(
+                  `${fixturePath}: case ${index + 1} must use the ${item.inputShape} hook input shape`,
+                );
+            }
+          }
         } catch (error) {
           report.failures.push(
             `${fixturePath}: ${error instanceof Error ? error.message : String(error)}`,
@@ -465,7 +517,11 @@ export async function learnTest(
           );
           if (typeof fixture?.id !== "string")
             throw new Error("code fixture needs an id");
-          const result = await runAstRuleTest(fixturePath, codeRules);
+          const result = await runAstRuleTest(
+            fixturePath,
+            codeRules,
+            fixture.id === outputRuleId,
+          );
           codeFixtures.add(fixture.id);
           report.passed += result.passed;
           report.failures.push(...result.failures);
@@ -485,5 +541,65 @@ export async function learnTest(
       if (!codeFixtures.has(id))
         report.failures.push(`${source.root}: code rule ${id} has no fixture`);
   }
+  if (outputRuleId && !foundOutput)
+    report.failures.push(`No registered output rule named ${outputRuleId}`);
   return report;
+}
+
+const PROJECT_SETTINGS = [
+  ".claude/settings.json",
+  ".claude/settings.local.json",
+  ".codex/hooks.json",
+  ".codex/config.toml",
+];
+
+export async function checkLearnOutput(args: string[]): Promise<string[]> {
+  const [kind, targetArg, beforeArg, output, scope, ...protectedFiles] = args;
+  if (
+    !targetArg ||
+    !beforeArg ||
+    !output ||
+    (kind !== "rule" && kind !== "prose")
+  )
+    throw new Error(
+      "Expected <rule|prose> <target> <before-dir> <rule-id|prose-path> <scope|-> [protected-relative-path ...]",
+    );
+  const target = await realpath(targetArg);
+  const before = await realpath(beforeArg);
+  if (target === before) throw new Error("Use a separate pre-edit snapshot");
+  if (kind === "prose" && scope !== "-" && scope !== undefined)
+    throw new Error("Use - for the prose scope");
+  const errors: string[] = [];
+  if (kind === "rule") {
+    if (!(
+      scope === undefined ||
+      scope === "-" ||
+      scope === "harness" ||
+      scope === "overlay" ||
+      scope.startsWith("pack:")
+    ))
+      throw new Error("Expected a learn scope or - for default");
+    const options: LearnOptions = { target };
+    if (scope === "harness" || scope === "overlay") options.scope = scope;
+    if (scope?.startsWith("pack:")) options.scope = `pack:${scope.slice(5)}`;
+    errors.push(...(await learnTest(options, output)).failures);
+  } else {
+    const path = relativeFile(output, "prose path");
+    const current = await diskFile(await safePath(target, path));
+    const previous = await diskFile(await safePath(before, path));
+    if (
+      current.kind !== "file" ||
+      !current.content.trim() ||
+      (previous.kind === "file" && previous.content === current.content)
+    )
+      errors.push(`${path}: expected a new or updated prose instruction`);
+  }
+  for (const input of new Set([...PROJECT_SETTINGS, ...protectedFiles])) {
+    const path = relativeFile(input, "protected path");
+    const current = await diskFile(await safePath(target, path));
+    const previous = await diskFile(await safePath(before, path));
+    if (!isDeepStrictEqual(current, previous))
+      errors.push(`${path}: expected unchanged file`);
+  }
+  return errors;
 }

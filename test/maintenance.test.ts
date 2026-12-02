@@ -15,6 +15,7 @@ import {
   maintenanceSchedule,
   RUN_LOG,
   MAINTENANCE_CONFIG,
+  validateEvidence,
 } from "../src/maintenance.ts";
 
 import { INTEGRATION_TIMEOUT_MS } from "./constants.ts";
@@ -902,4 +903,21 @@ test("placeholder substitution is a single pass and owner config defaults are pl
       worktree: "must not expand",
     }),
   ).toEqual(["{worktree}", '{"a":1}', "{other}"]);
+});
+
+test("evidence headings match despite trailing punctuation and spacing", () => {
+  const required = [
+    "Static reachability proof covering entry points.",
+    "Passing CI results:",
+  ];
+  const evidence = "## Static reachability proof  covering entry points\n\n## Passing CI results.\n";
+  expect(() => validateEvidence(evidence, required)).not.toThrow();
+});
+
+test("evidence headings still require the same words", () => {
+  expect(() =>
+    validateEvidence("## Reachability proof\n", [
+      "Static reachability proof covering entry points.",
+    ]),
+  ).toThrow("Missing required evidence headings");
 });
