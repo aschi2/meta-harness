@@ -1,18 +1,18 @@
 ---
 topic: harness-targets
-reviewed: 2026-09-02
+reviewed: 2026-12-01
 ---
 
 # Harness targets: per-tool emission rules
 
-What files the generator emits per targeted tool. Default target set: Claude Code, Codex, Cursor, pi. Full-file verification against official docs 2026-08-24, with the Codex skills bullet re-verified 2026-08-29; tool config surfaces drift fast, so `/harness-research` re-verifies this file before other topics.
+What files the generator emits per targeted tool. Default target set: Claude Code, Codex, Cursor, pi. Full-file verification against official docs 2026-08-24, with the Codex skills bullet re-verified 2026-08-29; Codex MCP scope and instruction-budget claims re-verified 2026-12-01 (other bullets retain their cited dates); tool config surfaces drift fast, so `/harness-research` re-verifies this file before other topics.
 
 ## Instructions: one canonical AGENTS.md
 
 - `AGENTS.md` at repo root is canonical (Agentic AI Foundation standard, https://agents.md/, current). Read natively by Codex, Cursor, and pi; Claude Code is the holdout (https://code.claude.com/docs/en/memory, current).
 - **Claude Code shim**: `ln -s AGENTS.md CLAUDE.md`; on Windows emit a CLAUDE.md containing `@AGENTS.md` instead (symlinks need admin). Claude-specific additions go below the import line in the import form, or in `.claude/rules/` files.
 - **Claude Code `/import`** (v2.1.213+): one-time copies AGENTS.md content into CLAUDE.md, plus MCP servers, commands, subagents, and skills from another agent's config. A copy drifts from the source it was taken from; keep the symlink/`@AGENTS.md` shim as the default and note `/import` exists as an alternative for teams that want a one-time copy instead (https://code.claude.com/docs/en/memory, current). `CLAUDE_CODE_NEW_INIT=1 claude /init` additionally harvests `AGENTS.md`, `.devin/rules/`, `.windsurf/rules/`, and `.clinerules` when regenerating from an existing multi-tool repo (same doc).
-- **Codex**: reads `AGENTS.md` from git root down to cwd, closest wins; 32 KiB default cap via `project_doc_max_bytes` gates the combined concatenated chain, not each file individually — Codex skips empty files and stops adding files once the combined size reaches the limit (https://learn.chatgpt.com/docs/agent-configuration/agents-md, fetched 2026-09-02) — nothing extra to emit.
+- **Codex**: reads `AGENTS.md` from git root down to cwd, closest wins; 32 KiB default cap via `project_doc_max_bytes` gates the combined concatenated chain, not each file individually — Codex skips empty files and stops adding files once the combined size reaches the limit (https://learn.chatgpt.com/docs/agent-configuration/agents-md, accessed 2026-12-01) — nothing extra to emit.
 - **Cursor**: reads root and nested AGENTS.md natively; `.cursor/rules/*.mdc` only for glob-scoped rules (frontmatter `globs` + auto-attach) when path-conditional guidance is needed (https://cursor.com/docs/context/rules, current).
 - **pi**: reads AGENTS.md (and CLAUDE.md) walking parent dirs down; `.pi/` config is trust-gated — nothing extra to emit (https://github.com/badlogic/pi-mono coding-agent README, 2026-08-24).
 - Monorepos: nested AGENTS.md per package; every tool in the target set honors closest-wins nesting. Emit the CLAUDE.md symlink only at levels that have an AGENTS.md.
@@ -35,7 +35,7 @@ What files the generator emits per targeted tool. Default target set: Claude Cod
 - **Hooks did not converge** — four incompatible schemas. Generate hooks for the team's primary tool only (usually Claude Code); replicate must-happen gates as CI checks so other tools are still covered (see automation-surface.md). Mode split: steered — permission prompts are the pre-execution veto; hooks and CI are backup. Autonomous (`dontAsk`, `bypassPermissions`, `codex exec`) — there is no prompt, so hooks are the ONLY pre-execution veto and CI only catches damage after the fact; a non-primary tool with no hook support gets no veto at all in unattended runs (https://code.claude.com/docs/en/headless, current).
 - **Subagents**: `.claude/agents/*.md` is the highest-leverage location — Cursor reads `.claude/agents/` for compatibility (https://cursor.com/docs/agent/subagents, current); Codex/pi don't consume it, acceptable for an optional surface. On a name collision across locations, `.cursor/agents/` wins over `.claude/agents/` or `.codex/agents/` (same doc, fetched 2026-09-02).
 - **Memory**: per-tool native (Claude Code auto memory, Codex `features.memories`) — nothing to emit; shared cross-tool knowledge goes in docs/ (see memory-and-docs.md).
-- **MCP**: project `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor) only when code-navigation.md tier rules call for an MCP tool; Codex MCP config is user-level TOML — document the server in AGENTS.md instead of emitting user config.
+- **MCP**: project `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor) only when code-navigation.md tier rules call for an MCP tool; Codex also supports project-scoped MCP servers in trusted-project `.codex/config.toml` under `mcp_servers`; use that for shared project servers, while personal servers remain in `~/.codex/config.toml` (https://learn.chatgpt.com/docs/extend/mcp?surface=cli, accessed 2026-12-01).
 
 ## Other tools
 

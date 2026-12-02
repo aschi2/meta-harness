@@ -129,8 +129,8 @@ Keep this.
       },
     },
     "generatedAt": "<timestamp>",
-    "kbEntry": "2026-11-03 — portable path examples",
-    "metaHarnessVersion": "0.13.0",
+    "kbEntry": "2026-12-01 — project MCP and cloud review refresh",
+    "metaHarnessVersion": "0.14.0",
     "packs": [
       {
         "name": "base",
