@@ -7,7 +7,7 @@ description: Refresh the meta-harness knowledge base with current best practices
 
 Update the knowledge base from live research. The KB is the single source of truth `/harness-new` and `/harness-update` read, so every change must be cited and land as a reviewable diff.
 
-**Work in the meta-harness source checkout**, not the installed plugin cache — edits to a cache are lost on reinstall. If the current directory is inside a plugin cache (a path under `~/.claude/plugins/`), ask the user where the source checkout lives before editing. After the refresh: bump `version` in `.claude-plugin/plugin.json` (updates are version-gated), then run `claude plugin update meta-harness@meta-harness` so the installed copy picks up the new KB.
+**Work in the meta-harness source checkout**, not the installed plugin cache — edits to a cache are lost on reinstall. If the current directory is inside a plugin cache (a path under `~/.claude/plugins/`), ask the user where the source checkout lives before editing. Capture the pre-refresh Git commit or tree before editing. Use a tree that includes any pre-existing changes to the KB, coding pack manifest, and plugin metadata.
 
 ## Procedure
 
@@ -39,5 +39,19 @@ You judge the findings; subagents only gather. For each topic file:
 
 - Add one entry at the TOP of `packs/coding/kb/CHANGELOG.md` (newest-first file) for the refresh, with a unique heading (date + short slug), topics touched, and a bullet per substantive change (added/changed/removed guidance) — this changelog is what `/harness-update` uses to scope upgrades, so a change that isn't logged effectively never happened.
 - If a change affects what generated harnesses should contain, say so explicitly in the final report and recommend running `/harness-update` on live repos.
-- Run `meta-harness validate .` in the source checkout and resolve validation errors before reporting. If it is not on `PATH`, use the bundled CLI procedure in [CLI access](../cli.md).
+- Bump `version` in `.claude-plugin/plugin.json`. Check the source checkout using the output rules below before reporting or running `claude plugin update meta-harness@meta-harness`.
 - Show the KB diff (`git diff` if the repo is under git, else summarize per file).
+
+### Output rules
+
+- The checkout passes core pack validation. Changed topics have topic frontmatter and a dated inline URL or a labeled heuristic or preference. Their reviewed dates reflect the refresh and match the coding manifest. Added topics are registered and deleted topics are removed from the manifest.
+- One uniquely titled entry heads the changelog, dated at least as recently as the prior top entry. It lists the affected topics and includes bullets for substantive changes.
+- The plugin version increases.
+
+In the command below, set `skill_dir` to the directory containing the loaded `SKILL.md` and `plugin_root` to its plugin root. See [CLI access](../cli.md) for path resolution. Fix every checker failure and rerun it before reporting success.
+
+```bash
+bun --no-env-file --config="$plugin_root/src/hook.bunfig.toml" "$skill_dir/scripts/check-output.ts" "<source-checkout>" "<pre-refresh-git-tree-or-commit>"
+```
+
+Review whether every non-obvious claim has an applicable primary source or an explicit label. Verify source accuracy, contested or single-source wording, and a changelog bullet for each substantive change.

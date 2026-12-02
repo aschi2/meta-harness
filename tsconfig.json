@@ -16,5 +16,10 @@
     "noImplicitOverride": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "packs/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "packs/**/*.ts",
+    "skills/*/scripts/**/*.ts"
+  ]
 }

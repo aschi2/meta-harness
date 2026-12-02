@@ -35,7 +35,7 @@ import {
   type Plan,
 } from "./schema.ts";
 
-interface ApplyOptions {
+export interface ApplyOptions {
   planPath: string;
   target: string;
   packageRoot?: string;
@@ -64,6 +64,10 @@ export async function readHarness(target: string, packageRoot = PACKAGE_ROOT) {
   await assertReady(target);
   const path = await safePath(target, MANIFEST_PATH);
   const state = await diskFile(path);
+  if (state.kind === "missing")
+    throw new Error(
+      `${target}: not a harness yet; run harness-new or meta-harness init first`,
+    );
   if (state.kind !== "file")
     throw new Error(`${MANIFEST_PATH}: expected a regular manifest file`);
   const manifest = parseHarnessManifest(JSON.parse(state.content));
@@ -263,6 +267,12 @@ function setParts(
 export async function init(
   options: ApplyOptions & { packName: string },
 ): Promise<ApplyReport> {
+  const result = await planInit(options);
+  await applyWrites(resolve(options.target), result.writes);
+  return result.report;
+}
+
+export async function planInit(options: ApplyOptions & { packName: string }) {
   const target = resolve(options.target);
   const packageRoot = options.packageRoot ?? PACKAGE_ROOT;
   await assertReady(target);
@@ -326,8 +336,11 @@ export async function init(
     path: MANIFEST_PATH,
     content: `${JSON.stringify(manifest, null, 2)}\n`,
   });
-  await applyWrites(target, writes);
-  return { messages, conflicts: [] };
+  return {
+    writes,
+    report: { messages, conflicts: [] },
+    paths: [...prepared.files, ...prepared.symlinks].map((entry) => entry.path),
+  };
 }
 
 async function merge(base: string, current: string, next: string) {
@@ -466,6 +479,12 @@ async function entryChange(
 }
 
 export async function update(options: ApplyOptions): Promise<ApplyReport> {
+  const result = await planUpdate(options);
+  await applyWrites(resolve(options.target), result.writes);
+  return result.report;
+}
+
+export async function planUpdate(options: ApplyOptions) {
   const target = resolve(options.target);
   const packageRoot = options.packageRoot ?? PACKAGE_ROOT;
   const { manifest: old, packs } = await readHarness(target, packageRoot);
@@ -578,6 +597,11 @@ export async function update(options: ApplyOptions): Promise<ApplyReport> {
     path: MANIFEST_PATH,
     content: `${JSON.stringify(manifest, null, 2)}\n`,
   });
-  await applyWrites(target, writes);
-  return { messages, conflicts };
+  const paths = [
+    ...Object.keys(old.files),
+    ...(old.seedFiles ?? []),
+    ...deleted,
+    ...plannedPaths,
+  ];
+  return { writes, report: { messages, conflicts }, paths };
 }

@@ -1,8 +1,27 @@
-import { lstat, realpath, stat } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, extname, join, relative, resolve } from "node:path";
-import { isOwnerPath, matches, readHarness } from "./apply.ts";
-import { diskFile, hasConflictMarkers, safePath } from "./files.ts";
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
+import {
+  isOwnerPath,
+  matches,
+  planInit,
+  planUpdate,
+  readHarness,
+} from "./apply.ts";
+import {
+  diskFile,
+  hasConflictMarkers,
+  MANIFEST_PATH,
+  safePath,
+} from "./files.ts";
 import { PACKAGE_ROOT, loadPack } from "./packs.ts";
 import { harnessRoot, type RuleOptions } from "./rule-sources.ts";
 import { overlayPreferences } from "./overlay.ts";
@@ -11,7 +30,13 @@ import {
   scanCodeRules,
   subprocessTimeout,
 } from "./code-rules.ts";
-import { parseMaintenance, type InstructionBudget } from "./schema.ts";
+import {
+  parseHarnessManifest,
+  parseMaintenance,
+  parsePlan,
+  relativeFile,
+  type InstructionBudget,
+} from "./schema.ts";
 
 const CHECKER_TIMEOUT_MS = 30_000;
 export interface CheckReport {
@@ -291,4 +316,119 @@ export async function check(
     errors.push(error instanceof Error ? error.message : String(error));
   }
   return { messages, errors };
+}
+
+export async function checkAppliedPlan(
+  operation: "init" | "update",
+  targetPath: string,
+  planPath: string,
+  beforePath: string,
+  preservedPaths: string[],
+): Promise<string[]> {
+  const target = await realpath(targetPath);
+  const before = await realpath(beforePath);
+  if (before === target) throw new Error("Use a separate pre-apply snapshot");
+  const { manifest, packs } = await readHarness(target);
+  const packName = parsePlan(await Bun.file(planPath).json()).pack;
+  const options = { target: before, planPath, packName };
+  const expected = await (operation === "init"
+    ? planInit(options)
+    : planUpdate(options));
+  const errors = [...(await check(target)).errors];
+  for (const path of expected.report.conflicts)
+    errors.push(`${path}: expected a merge conflict`);
+
+  const writes = new Map(expected.writes.map((entry) => [entry.path, entry]));
+  for (const path of new Set([
+    ...expected.paths,
+    ...writes.keys(),
+    ...preservedPaths,
+  ])) {
+    try {
+      const actual = await diskFile(await safePath(target, path));
+      const write = writes.get(path);
+      if (write) {
+        const expectedManifest =
+          path === MANIFEST_PATH && "content" in write
+            ? parseHarnessManifest(JSON.parse(write.content))
+            : undefined;
+        const sameFile =
+          "content" in write &&
+          actual.kind === "file" &&
+          actual.content === write.content;
+        const sameLink =
+          "symlink" in write &&
+          actual.kind === "symlink" &&
+          actual.target === write.symlink;
+        const matchesWrite = expectedManifest
+          ? isDeepStrictEqual(manifest, {
+              ...expectedManifest,
+              generatedAt: manifest.generatedAt,
+            })
+          : sameFile || sameLink;
+        if (!matchesWrite) errors.push(`${path}: differs from applied plan`);
+        if (!preservedPaths.includes(path)) continue;
+      }
+      const previous = await diskFile(await safePath(before, path));
+      const sameBytes =
+        actual.kind !== "file" ||
+        previous.kind !== "file" ||
+        (await readFile(join(target, path))).equals(
+          await readFile(join(before, path)),
+        );
+      if (!isDeepStrictEqual(actual, previous) || !sameBytes)
+        errors.push(`${path}: expected pre-apply state to be preserved`);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  if (operation === "init") {
+    const claudeSelected = packs.some(({ manifest: pack }) => {
+      const targets = manifest.profile[pack.targetsField ?? ""];
+      return (
+        Array.isArray(targets) &&
+        targets.some(
+          (target) => target === "claude" || target === "claude-code",
+        )
+      );
+    });
+    if (claudeSelected) {
+      const instructions = await diskFile(await safePath(target, "AGENTS.md"));
+      const link = await diskFile(await safePath(target, "CLAUDE.md"));
+      if (
+        instructions.kind !== "file" ||
+        link.kind !== "symlink" ||
+        isAbsolute(link.target) ||
+        resolve(target, link.target) !== join(target, "AGENTS.md")
+      )
+        errors.push("CLAUDE.md: expected a symlink to canonical AGENTS.md");
+    }
+  }
+  return errors;
+}
+
+export async function runAppliedPlanChecker(
+  operation: "init" | "update",
+  args: string[],
+) {
+  try {
+    const [target, plan, before, ...preserved] = args;
+    if (!target || !plan || !before)
+      throw new Error(
+        "Expected <target> <plan.json> <before-dir> [preserved-relative-path ...]",
+      );
+    const errors = await checkAppliedPlan(
+      operation,
+      target,
+      plan,
+      before,
+      preserved.map((path) => relativeFile(path, "preserved path")),
+    );
+    for (const error of errors) console.error(error);
+    process.exitCode = Number(errors.length > 0);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

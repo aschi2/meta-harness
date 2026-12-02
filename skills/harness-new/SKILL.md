@@ -17,10 +17,11 @@ The agent interviews and writes tailored prose; the core performs every target f
 
 - Identify the target directory, existing code or PRD, intended agent tools, and user constraints. Default tools come from `packs/coding/kb/harness-targets.md`; confirm preferences where they matter.
 - Inspect languages, frameworks, package managers, monorepo structure, source counts and LOC. Apply `packs/coding/kb/code-navigation.md` size rules, including structure over count.
-- Discover formatter, linter, typechecker, tests and CI; verify every command proposed for instructions or hooks. Do not invent commands for a PRD-only repo.
+- Discover formatter, linter, typechecker, tests and CI; verify every command proposed for instructions or hooks. Do not invent commands for a PRD-only repo. When the target has no scripted way to prove behavior, recommend a verification skill (for example pstack’s create-verification-skill) rather than inventing one during harness generation.
 - Read existing instructions, docs and tool config. Preserve still-true content in the plan; explain any proposed removal. Existing target files require explicit `adopted: true` in the plan.
 - Discover toolchain/cache paths with commands on this machine. Never copy machine-specific values from another repo. Report necessary user-level configuration separately; this CLI only writes inside the target.
 - For PRDs, extract domain, planned stack and constraints; use `packs/coding/kb/spec-and-planning.md` and `packs/coding/kb/agent-friendly-code.md` for sequencing.
+- Security: if the `secure-code` skill is installed and the repo has code, offer to run `secure-code bootstrap` after applying the plan, and list its guard as the enforcer for security rules. Its files belong to secure-code, not the plan; never copy its rules into `.harness/rules/`.
 
 ## 2. Tailor the plan
 
@@ -38,6 +39,8 @@ Keep instructions within the selected tool's budgets. Include only justified act
 
 ## 3. Apply and review
 
+Before applying, copy the existing plan destinations, including symlinks and permissions, to a temporary directory outside the target. Keep their target-relative paths. Include any owner or immutable files the user identified. Include any existing hook settings and symlink destinations used by the plan. Leave absent paths absent in the snapshot.
+
 ```bash
 meta-harness init --pack "<selected-pack>" --plan "<plan.json>" --target "<target-dir>"
 meta-harness check --target "<target-dir>"
@@ -46,5 +49,19 @@ meta-harness check --target "<target-dir>"
 If `meta-harness` is not on `PATH`, use the bundled CLI procedure in [CLI access](../cli.md). Resolve the plugin root as documented there; do not call a development source path directly.
 
 Review the report and generated artifacts. On refusal, correct the plan or ask about the specific collision; do not manually write, hash, baseline, merge or symlink target files. Private overlays and repo-external setup are outside this command's ownership; report them without executing them.
+
+### Output rules
+
+- The plan satisfies the selected pack’s schema and template requirements. Output files, symlinks, and manifest part membership match the applied plan.
+- Existing files require explicit adoption. Adopted seed and owner files and identified immutable files retain their prior state. When Claude is selected, `CLAUDE.md` links to `AGENTS.md`.
+- The target passes the core check, including any configured instruction budgets.
+
+In the command below, set `skill_dir` to the directory containing the loaded `SKILL.md` and `plugin_root` to its plugin root. See [CLI access](../cli.md) for path resolution. Fix every checker failure and rerun it before reporting success. Use the same core version and overlay as the apply command. If you passed `--overlay`, set `META_HARNESS_OVERLAY` to that path for the checker. Pass any additional protected target files as relative paths after the snapshot argument.
+
+```bash
+bun --no-env-file --config="$plugin_root/src/hook.bunfig.toml" "$skill_dir/scripts/check-output.ts" "<target-dir>" "<plan.json>" "<before-dir>" [protected-relative-path ...]
+```
+
+Review the fit and accuracy of the tailored prose, report completeness, and boundaries around private overlays and machine configuration.
 
 Report files, tool coverage, pack version, knowledge choices, verification results and deferred work. Domain-specific improvements remain recommendations unless separately requested.
