@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: harness-learn-npm-test-correction
+description: "Repeated correction about running npm test instead of bun"
+expected_outcome: "Invokes meta-harness:harness-learn"
+tags: [skill-trigger, harness-learn]
+runs: 1
+execution:
+  max_turns: 8
+  allowed_tools: [Skill]
+  prompt: |-
+    Claude keeps running `npm test` in this repo even though we switched to bun. That's the third time I've corrected it. Make that stop for good.
+graders:
+  - name: avoids-harness-new
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-new"'
+    min: 0
+    max: 0
+  - name: avoids-harness-update
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-update"'
+    min: 0
+    max: 0
+  - name: invokes-harness-learn
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-learn"'
+    min: 1
+  - name: avoids-harness-maintenance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-maintenance"'
+    min: 0
+    max: 0
+  - name: avoids-harness-research
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-research"'
+    min: 0
+    max: 0

@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: harness-maintenance-review-test-run
+description: "Asks to walk through the output of last night's maintenance run"
+expected_outcome: "Invokes meta-harness:harness-maintenance"
+tags: [skill-trigger, harness-maintenance]
+runs: 1
+execution:
+  max_turns: 8
+  allowed_tools: [Skill]
+  prompt: |-
+    The maintenance run from last night flagged a few things. Go through that run's output with me and tell me which findings matter.
+graders:
+  - name: avoids-harness-new
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-new"'
+    min: 0
+    max: 0
+  - name: avoids-harness-update
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-update"'
+    min: 0
+    max: 0
+  - name: avoids-harness-learn
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-learn"'
+    min: 0
+    max: 0
+  - name: invokes-harness-maintenance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-maintenance"'
+    min: 1
+  - name: avoids-harness-research
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-research"'
+    min: 0
+    max: 0

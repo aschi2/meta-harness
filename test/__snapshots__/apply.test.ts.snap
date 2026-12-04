@@ -130,7 +130,7 @@ Keep this.
     },
     "generatedAt": "<timestamp>",
     "kbEntry": "2026-12-01 — project MCP and cloud review refresh",
-    "metaHarnessVersion": "0.14.0",
+    "metaHarnessVersion": "0.15.0",
     "packs": [
       {
         "name": "base",

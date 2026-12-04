@@ -18,6 +18,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "evals/ablation/*.ts",
     "test/**/*.ts",
     "packs/**/*.ts",
     "skills/*/scripts/**/*.ts"

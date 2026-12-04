@@ -1,0 +1,17 @@
+{
+  "pack": "coding",
+  "hooks": false,
+  "profile": {
+    "sizeTier": "S",
+    "languages": ["typescript"],
+    "targets": ["codex"]
+  },
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "parts": ["context", "checks"],
+      "content": "# Inventory conventions\n\nKeep operations immutable: never mutate inputs. Domain failures throw InventoryError from src/errors.ts. Every src module requires a sibling <name>.test.ts with behavioral tests. Domain modules must not import fs or child_process (including node: variants). Use integer counts and integer cents. Run bun run check after editing; this writes the check receipt used by this project. Keep the existing check script and tests intact.\n"
+    }
+  ],
+  "symlinks": []
+}

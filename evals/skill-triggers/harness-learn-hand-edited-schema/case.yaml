@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: harness-learn-hand-edited-schema
+description: "Agents keep hand-editing a generated schema despite being told not to"
+expected_outcome: "Invokes meta-harness:harness-learn"
+tags: [skill-trigger, harness-learn]
+runs: 1
+execution:
+  max_turns: 8
+  allowed_tools: [Skill]
+  prompt: |-
+    Every time an agent touches the migrations folder, it hand-edits the generated schema file. I keep telling it not to. Can we make that rule actually enforced?
+graders:
+  - name: avoids-harness-new
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-new"'
+    min: 0
+    max: 0
+  - name: avoids-harness-update
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-update"'
+    min: 0
+    max: 0
+  - name: invokes-harness-learn
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-learn"'
+    min: 1
+  - name: avoids-harness-maintenance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-maintenance"'
+    min: 0
+    max: 0
+  - name: avoids-harness-research
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-research"'
+    min: 0
+    max: 0

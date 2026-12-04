@@ -1,0 +1,42 @@
+schema_version: "1.1"
+name: quiet-rename-function
+description: "Near miss: plain code rename across call sites"
+expected_outcome: "Invokes no harness skill"
+tags: [skill-trigger, near-miss]
+runs: 1
+execution:
+  max_turns: 8
+  allowed_tools: [Skill]
+  prompt: |-
+    Rename getUser to fetchUser in src/users and update the call sites.
+graders:
+  - name: avoids-harness-new
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-new"'
+    min: 0
+    max: 0
+  - name: avoids-harness-update
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-update"'
+    min: 0
+    max: 0
+  - name: avoids-harness-learn
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-learn"'
+    min: 0
+    max: 0
+  - name: avoids-harness-maintenance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-maintenance"'
+    min: 0
+    max: 0
+  - name: avoids-harness-research
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-research"'
+    min: 0
+    max: 0

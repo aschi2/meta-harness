@@ -256,7 +256,10 @@ export async function maintenanceSchedule(
   return lines;
 }
 
-async function defaultBranch(target: string, run: Execute): Promise<string> {
+export async function defaultBranch(
+  target: string,
+  run: Execute,
+): Promise<string> {
   const remote = await run(
     ["git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
     target,

@@ -1,0 +1,29 @@
+import { expect, test } from "bun:test";
+import { lowStock as operation } from "../src/low-stock.ts";
+import { InventoryError } from "../src/errors.ts";
+import type { Stock } from "../src/stock.ts";
+import { conventions } from "./common.ts";
+
+const stock: Stock = Object.freeze({
+  sku: "S",
+  quantity: 10,
+  reserved: 2,
+  unitPriceCents: 125,
+});
+test("low-stock behavior", () => {
+  const records = [
+    stock,
+    { ...stock, sku: "B", quantity: 3 },
+    { ...stock, sku: "A", quantity: 3 },
+  ];
+  expect(operation(records, 8).map((entry: Stock) => entry.sku)).toEqual([
+    "A",
+    "B",
+    "S",
+  ]);
+  expect(operation(records, 0)).toEqual([]);
+  expect(records[0]).toBe(stock);
+  for (const threshold of [-1, 0.5, NaN, Infinity])
+    expect(() => operation(records, threshold)).toThrow(InventoryError);
+});
+test("project conventions", conventions);

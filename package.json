@@ -1,6 +1,6 @@
 {
   "name": "meta-harness",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Generate and maintain agent harnesses for any domain.",
   "license": "MIT",
   "repository": {
@@ -20,9 +20,11 @@
     "bun": ">=1.4.2"
   },
   "scripts": {
+    "eval:ablation": "bun evals/ablation/run.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "schemas": "bun run src/generate-schemas.ts"
+    "schemas": "bun run src/generate-schemas.ts",
+    "eval:skills": "claude plugin eval . --eval-dir evals/skill-triggers --model claude-sonnet-5-5 --ablation none --disallow-tools Agent TaskStop --max-cost-usd 5 -j 4 --no-publish"
   },
   "devDependencies": {
     "@types/bun": "1.4.4",
