@@ -42,6 +42,14 @@
       },
       "minItems": 1
     },
+    "mergedCheck": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "minItems": 1
+    },
     "timeoutMinutes": {
       "type": "number",
       "exclusiveMinimum": 0

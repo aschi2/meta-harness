@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: harness-research-uncited-claims
+description: "Knowledge-base claims lack citations or have years-old dates"
+expected_outcome: "Invokes meta-harness:harness-research"
+tags: [skill-trigger, harness-research]
+runs: 1
+execution:
+  max_turns: 8
+  allowed_tools: [Skill]
+  prompt: |-
+    Some claims in the knowledge base have no citations, or their dates are years old. Re-verify those against primary sources and propose fixes I can review.
+graders:
+  - name: avoids-harness-new
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-new"'
+    min: 0
+    max: 0
+  - name: avoids-harness-update
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-update"'
+    min: 0
+    max: 0
+  - name: avoids-harness-learn
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-learn"'
+    min: 0
+    max: 0
+  - name: avoids-harness-maintenance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-maintenance"'
+    min: 0
+    max: 0
+  - name: invokes-harness-research
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness-research"'
+    min: 1

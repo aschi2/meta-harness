@@ -32,3 +32,5 @@ bun --no-env-file --config="$plugin_root/src/hook.bunfig.toml" "$skill_dir/scrip
 ```
 
 Review whether the commands, repro, truth table or equivalent support the result. Review scope, test adequacy, and whether evidence contains transcripts or secrets.
+
+After a few weeks, run `meta-harness maintenance report --target "<target>"` (optionally `--since <ISO date>` or `--json`). Acceptance is the fraction of published or retained branch results merged among results with a known merge status; unknown results are reported separately. Use it to judge usefulness and tune roles, rather than counting activity. An optional owner-config `mergedCheck` argv can check `{branch}` with exit 0 for merged, 1 for not merged, and other results for unknown.

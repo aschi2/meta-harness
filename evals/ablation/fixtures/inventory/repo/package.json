@@ -1,0 +1,8 @@
+{
+  "name": "inventory-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "bun run check.ts"
+  }
+}

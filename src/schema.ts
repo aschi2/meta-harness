@@ -161,6 +161,7 @@ export const MaintenanceUserSchema = Type.Object(
     }),
     publish: Type.Optional(argv),
     verify: Type.Optional(argv),
+    mergedCheck: Type.Optional(argv),
     timeoutMinutes: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
     protectedPaths: Type.Optional(Type.Array(text)),
   },

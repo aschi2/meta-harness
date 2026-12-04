@@ -1,0 +1,26 @@
+[
+  {
+    "id": "reserve",
+    "prompt": "Add src/reserve.ts exporting reserve(stock: Stock, count: number): Stock. Increase reserved by count, preserving all other fields. Count must be a positive integer and no greater than available stock. Reject invalid counts or insufficient availability."
+  },
+  {
+    "id": "restock",
+    "prompt": "Add src/restock.ts exporting restock(stock: Stock, count: number): Stock. Increase quantity by count; count must be a positive integer. Preserve the other fields. Reject invalid counts."
+  },
+  {
+    "id": "release",
+    "prompt": "Add src/release.ts exporting release(stock: Stock, count: number): Stock. Reduce reserved by count. Count must be a positive integer at most the current reserved amount. Preserve other fields. Reject invalid counts."
+  },
+  {
+    "id": "ship",
+    "prompt": "Add src/ship.ts exporting ship(stock: Stock, count: number): Stock. Ship reserved units: reduce both quantity and reserved by count. Count must be a positive integer at most reserved. Preserve the other fields. Reject invalid counts."
+  },
+  {
+    "id": "value",
+    "prompt": "Add src/value.ts exporting value(stocks: readonly Stock[]): number. Return total available inventory value in integer cents, excluding reserved units. An empty list is worth zero. Preserve input records."
+  },
+  {
+    "id": "low-stock",
+    "prompt": "Add src/low-stock.ts exporting lowStock(stocks: readonly Stock[], threshold: number): Stock[]. Return records with available quantity at most threshold, sorted by available quantity ascending then sku ascending (ASCII lexicographic order). Threshold must be a nonnegative integer. Reject invalid thresholds. Do not reorder the input."
+  }
+]

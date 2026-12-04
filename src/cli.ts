@@ -1,4 +1,8 @@
 #!/usr/bin/env bun
+import {
+  maintenanceReport,
+  formatMaintenanceReport,
+} from "./maintenance-report.ts";
 import { runHookIsolated, hookDeadlineMs } from "./hook-runtime.ts";
 import {
   overlayInstall,
@@ -24,7 +28,7 @@ import { validate } from "./validate.ts";
 import { PACKAGE_ROOT } from "./packs.ts";
 
 const USAGE =
-  "meta-harness validate [path] | init --pack <name> --plan <plan.json> --target <dir> | update --plan <plan.json> --target <dir> | check --target <dir> | approve <path>|--rules --target <dir>";
+  "meta-harness maintenance report [--target <repo>] [--config <owner-config>] [--since <ISO date>] [--json] | meta-harness validate [path] | init --pack <name> --plan <plan.json> --target <dir> | update --plan <plan.json> --target <dir> | check --target <dir> | approve <path>|--rules --target <dir>";
 
 try {
   const [command, ...arguments_] = Bun.argv.slice(2);
@@ -166,12 +170,30 @@ try {
         config: { type: "string" },
         force: { type: "boolean", default: false },
         cadence: { type: "string" },
+        since: { type: "string" },
+        json: { type: "boolean", default: false },
       },
     });
     const target = values.target ?? process.cwd();
     const [role, ...extra] = positionals;
     if (extra.length) throw new Error("Expected at most one maintenance role");
-    if (operation === "list" || operation === "status") {
+    if (operation !== "report" && (values.since || values.json))
+      throw new Error("--since and --json are only for maintenance report");
+    if (operation === "report") {
+      if (role || values.force || values.cadence)
+        throw new Error(
+          "report accepts --target, --config, --since and --json",
+        );
+      const report = await maintenanceReport(target, {
+        ...(values.config ? { configPath: values.config } : {}),
+        ...(values.since ? { since: values.since } : {}),
+      });
+      process.stdout.write(
+        (values.json
+          ? JSON.stringify(report)
+          : formatMaintenanceReport(report)) + "\n",
+      );
+    } else if (operation === "list" || operation === "status") {
       if (role || values.force || values.cadence)
         throw new Error("list/status accept only --target");
       const lines =
@@ -216,7 +238,7 @@ try {
           throw new Error(record.error ?? `Maintenance run ${record.outcome}`);
       } else
         throw new Error(
-          "maintenance: expected list, enable, disable, run, status or schedule",
+          "maintenance: expected list, enable, disable, run, status, report or schedule",
         );
     }
   } else if (command === "validate") {

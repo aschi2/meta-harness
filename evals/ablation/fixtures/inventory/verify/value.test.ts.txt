@@ -1,0 +1,24 @@
+import { expect, test } from "bun:test";
+import { value as operation } from "../src/value.ts";
+import { InventoryError } from "../src/errors.ts";
+import type { Stock } from "../src/stock.ts";
+import { conventions } from "./common.ts";
+
+const stock: Stock = Object.freeze({
+  sku: "S",
+  quantity: 10,
+  reserved: 2,
+  unitPriceCents: 125,
+});
+test("value behavior", () => {
+  expect(
+    operation([
+      stock,
+      { ...stock, sku: "B", quantity: 5, reserved: 1, unitPriceCents: 200 },
+    ]),
+  ).toBe(1800);
+  expect(operation([])).toBe(0);
+  expect(stock.quantity).toBe(10);
+  expect(stock.reserved).toBe(2);
+});
+test("project conventions", conventions);

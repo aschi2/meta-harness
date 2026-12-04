@@ -1,0 +1,19 @@
+import { expect, test } from "bun:test";
+import { release as operation } from "../src/release.ts";
+import { InventoryError } from "../src/errors.ts";
+import type { Stock } from "../src/stock.ts";
+import { conventions } from "./common.ts";
+
+const stock: Stock = Object.freeze({
+  sku: "S",
+  quantity: 10,
+  reserved: 2,
+  unitPriceCents: 125,
+});
+test("release behavior", () => {
+  expect(operation(stock, 2)).toEqual({ ...stock, reserved: 0 });
+  expect(stock.reserved).toBe(2);
+  for (const count of [0, -1, 3, 0.1, NaN, Infinity])
+    expect(() => operation(stock, count)).toThrow(InventoryError);
+});
+test("project conventions", conventions);
