@@ -220,11 +220,13 @@ async function appendScan(
 export async function scanCodeRules(
   targetPath: string,
   options: RuleOptions = {},
+  loadedSources?: Awaited<ReturnType<typeof getRuleSources>>,
 ): Promise<CodeScanReport> {
   const target = resolve(targetPath);
   const report: CodeScanReport = { messages: [], errors: [], failures: [] };
   try {
-    const ruleSources = await getRuleSources(target, options);
+    const ruleSources =
+      loadedSources ?? (await getRuleSources(target, options));
     report.messages.push(...ruleSources.notices);
     if (!ruleSources.sources.some((source) => source.codeRules.length))
       return report;

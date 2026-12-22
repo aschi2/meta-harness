@@ -1,8 +1,9 @@
 import { INTEGRATION_TIMEOUT_MS } from "./constants.ts";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { init } from "../src/apply.ts";
 import { contextFromEvent } from "../src/hook-context.ts";
 import * as forcePushRule from "../examples/overlay/command-rules/no-force-push.ts";
 import {
@@ -644,6 +645,134 @@ test(
     } finally {
       if (originalCodexHome === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = originalCodexHome;
+    }
+  },
+  INTEGRATION_TIMEOUT_MS,
+);
+
+test.each(
+  ["manifest", "pack", "rule", "trust", "overlay"].flatMap((broken) =>
+    ["pre-tool-use", "stop"].map((event) => ({ broken, event })),
+  ),
+)(
+  "hook sources survive %j and non-hook commands stay strict",
+  async ({ broken, event }) => {
+    const directory = await tempDirectory();
+    const target = join(directory, "target");
+    const overlay = join(directory, "overlay");
+    const home = join(directory, "home");
+    await init({
+      target,
+      packName: "coding",
+      planPath: join(import.meta.dir, "fixtures/plan.json"),
+      overlay,
+    });
+    await cp(join(import.meta.dir, "../examples/overlay"), overlay, {
+      recursive: true,
+    });
+    const manifest = await Bun.file(join(overlay, "pack.json")).json();
+    manifest.codeRules = ["code.yml"];
+    await Bun.write(join(overlay, "pack.json"), JSON.stringify(manifest));
+    await Bun.write(
+      join(overlay, "code.yml"),
+      "id: synthetic-error\nlanguage: TypeScript\nseverity: error\nmessage: banned identifier\nrule:\n  pattern: BANNED\n",
+    );
+    await Bun.write(join(target, "sample.ts"), "const BANNED = true;");
+    await Bun.write(
+      join(target, ".harness/rules/command/local.ts"),
+      'export const id = "local"; export const check = () => "local rule ran";',
+    );
+    await cp(
+      join(overlay, "code.yml"),
+      join(target, ".harness/rules/code/local.yml"),
+    );
+    git(target, "init", "-q");
+    const env = {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      APPDATA: join(home, "AppData"),
+    };
+    const cli = (...args: string[]) =>
+      Bun.spawnSync(
+        [
+          process.execPath,
+          join(import.meta.dir, "../src/cli.ts"),
+          ...args,
+          ...(args[0] === "validate" ? [] : ["--overlay", overlay]),
+        ],
+        { env },
+      );
+    if (broken === "manifest")
+      await Bun.write(join(target, ".harness/manifest.json"), "{");
+    if (broken === "pack") {
+      const path = join(target, ".harness/manifest.json");
+      const state = await Bun.file(path).json();
+      state.packs[0].name = "missing-pack";
+      await Bun.write(path, JSON.stringify(state));
+    }
+    if (broken === "trust")
+      await Bun.write(join(home, ".config/meta-harness/rule-trust.json"), "{");
+    if (broken === "overlay" || broken === "rule") {
+      expect(cli("approve", "--rules", "--target", target).exitCode).toBe(0);
+      manifest.commandRules.push("missing.ts");
+      await Bun.write(
+        join(overlay, "pack.json"),
+        broken === "rule" ? JSON.stringify(manifest) : "{",
+      );
+    }
+    const result = Bun.spawnSync(
+      [
+        process.execPath,
+        join(import.meta.dir, "../src/cli.ts"),
+        "hook",
+        event,
+        "--overlay",
+        overlay,
+      ],
+      {
+        env,
+        stdin: Buffer.from(
+          JSON.stringify({
+            cwd: target,
+            tool_name: "Bash",
+            tool_input: { command: "git push --force" },
+          }),
+        ),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    const output = result.stdout.toString();
+    if (event === "pre-tool-use") {
+      expect(JSON.parse(output).hookSpecificOutput.permissionDecision).toBe(
+        "deny",
+      );
+      expect(output.includes("local rule ran")).toBe(
+        broken === "overlay" || broken === "rule",
+      );
+    } else expect(JSON.parse(output).decision).toBe("block");
+    const diagnostic = result.stderr.toString();
+    expect(
+      diagnostic
+        .split("\n")
+        .filter((line) => line.includes("rules unavailable:")),
+    ).toHaveLength(1);
+    expect(diagnostic).not.toContain("instruction-budget:");
+    const loadError = {
+      manifest: "JSON Parse error",
+      pack: "missing-pack",
+      rule: "missing.ts",
+      trust: "JSON Parse error",
+      overlay: "Overlay invalid",
+    }[broken]!;
+    const strictCommands = [["check", "--target", target]];
+    if (broken !== "trust")
+      strictCommands.push(["learn", "test", "--target", target]);
+    for (const args of strictCommands) {
+      const strict = cli(...args);
+      expect(strict.exitCode).not.toBe(0);
+      expect(strict.stderr.toString()).toContain(loadError);
+      expect(strict.stderr.toString()).not.toContain("rules unavailable:");
     }
   },
   INTEGRATION_TIMEOUT_MS,

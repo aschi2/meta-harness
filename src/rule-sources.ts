@@ -12,6 +12,7 @@ export interface RuleOptions {
   harness?: "claude" | "codex";
   timeoutMs?: number;
   deadline?: number;
+  failOpen?: boolean;
 }
 export interface RuleSource {
   root: string;
@@ -59,50 +60,73 @@ export async function getRuleSources(
   options: RuleOptions = {},
   includeUnapproved = false,
 ) {
-  const target = await harnessRoot(cwd);
+  let target: string | undefined;
+  let projectUnavailable = false;
   const sources: RuleSource[] = [];
   const notices: string[] = [];
-  if (target) {
-    const { packs } = await readHarness(target, options.packageRoot);
-    for (const pack of packs) sources.push(await packSource(pack, "pack"));
-    const local: RuleSource = {
-      root: target,
-      kind: "harness",
-      commandRules: [],
-      codeRules: [],
-      ruleTests: [],
-    };
-    for (const path of await localRulePaths(target)) {
-      (path.endsWith(".ts") ? local.commandRules : local.codeRules).push(path);
+  try {
+    target = await harnessRoot(cwd);
+    if (target) {
+      const { packs } = await readHarness(target, options.packageRoot);
+      for (const pack of packs) sources.push(await packSource(pack, "pack"));
+      const local: RuleSource = {
+        root: target,
+        kind: "harness",
+        commandRules: [],
+        codeRules: [],
+        ruleTests: [],
+      };
+      for (const path of await localRulePaths(target)) {
+        (path.endsWith(".ts") ? local.commandRules : local.codeRules).push(
+          path,
+        );
+      }
+      for await (const path of new Bun.Glob(
+        ".harness/rule-tests/*.{json,yml,yaml}",
+      ).scan({ cwd: target })) {
+        const absolute = await safePath(target, path);
+        if (!(await lstat(absolute)).isFile())
+          throw new Error(`${path}: fixture must be a regular file`);
+        local.ruleTests.push(absolute);
+      }
+      local.ruleTests.sort();
+      if (!includeUnapproved) {
+        const approval = await ruleApprovals(target, [
+          ...local.commandRules,
+          ...local.codeRules,
+        ]);
+        local.commandRules = local.commandRules.filter((path) =>
+          approval.approved.has(path),
+        );
+        local.codeRules = local.codeRules.filter((path) =>
+          approval.approved.has(path),
+        );
+        notices.push(...approval.notices);
+      }
+      sources.push(local);
     }
-    for await (const path of new Bun.Glob(
-      ".harness/rule-tests/*.{json,yml,yaml}",
-    ).scan({ cwd: target })) {
-      const absolute = await safePath(target, path);
-      if (!(await lstat(absolute)).isFile())
-        throw new Error(`${path}: fixture must be a regular file`);
-      local.ruleTests.push(absolute);
-    }
-    local.ruleTests.sort();
-    if (!includeUnapproved) {
-      const approval = await ruleApprovals(target, [
-        ...local.commandRules,
-        ...local.codeRules,
-      ]);
-      local.commandRules = local.commandRules.filter((path) =>
-        approval.approved.has(path),
-      );
-      local.codeRules = local.codeRules.filter((path) =>
-        approval.approved.has(path),
-      );
-      notices.push(...approval.notices);
-    }
-    sources.push(local);
+  } catch (error) {
+    if (!options.failOpen) throw error;
+    projectUnavailable = true;
+    sources.length = 0;
+    notices.push(
+      `Project rules unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   const preferences: Record<string, unknown> = {};
-  for (const pack of await overlayPacks(options.overlay)) {
-    sources.push(await packSource(pack, "overlay"));
-    Object.assign(preferences, pack.manifest.preferences ?? {});
+  try {
+    const overlaySources: RuleSource[] = [];
+    const packs = await overlayPacks(options.overlay);
+    for (const pack of packs) {
+      overlaySources.push(await packSource(pack, "overlay"));
+      Object.assign(preferences, pack.manifest.preferences ?? {});
+    }
+    sources.push(...overlaySources);
+  } catch (error) {
+    if (!options.failOpen) throw error;
+    notices.push(
+      `Overlay rules unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-  return { target, sources, preferences, notices };
+  return { target, sources, preferences, notices, projectUnavailable };
 }

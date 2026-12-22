@@ -162,13 +162,13 @@ export async function hook(
     if (eventName === "pre-tool-use" && !isShellTool(event.tool_name))
       return { output: {}, errors };
     const context = contextFromEvent(input, eventName, options.harness);
+    const ruleSources = await getRuleSources(context.cwd, {
+      ...options,
+      failOpen: true,
+    });
     if (eventName === "pre-tool-use") {
-      const { sources, notices = [] } = await getRuleSources(
-        context.cwd,
-        options,
-      );
-      errors.push(...notices);
-      const checks = await runCommandRules(context, sources);
+      errors.push(...ruleSources.notices);
+      const checks = await runCommandRules(context, ruleSources.sources);
       errors.push(...checks.errors);
       return { output: preToolOutput(checks.messages), errors };
     }
@@ -190,17 +190,22 @@ export async function hook(
       );
       messages.push(...budget.errors);
     } catch (error) {
-      errors.push(
-        `instruction-budget: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      if (!ruleSources.projectUnavailable)
+        errors.push(
+          `instruction-budget: ${error instanceof Error ? error.message : String(error)}`,
+        );
     }
     try {
-      const report = await scanCodeRules(context.cwd, {
-        ...options,
-        ...(options.deadline === undefined
-          ? {}
-          : { deadline: options.deadline }),
-      });
+      const report = await scanCodeRules(
+        context.cwd,
+        {
+          ...options,
+          ...(options.deadline === undefined
+            ? {}
+            : { deadline: options.deadline }),
+        },
+        ruleSources,
+      );
       messages.push(...report.errors);
       errors.push(...report.failures);
       errors.push(...report.messages.map((message) => `Warning: ${message}`));
