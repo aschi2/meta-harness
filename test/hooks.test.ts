@@ -4,6 +4,7 @@ import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { init } from "../src/apply.ts";
+import { configDirectory } from "../src/config.ts";
 import { contextFromEvent } from "../src/hook-context.ts";
 import * as forcePushRule from "../examples/overlay/command-rules/no-force-push.ts";
 import {
@@ -712,7 +713,7 @@ test.each(
       await Bun.write(path, JSON.stringify(state));
     }
     if (broken === "trust")
-      await Bun.write(join(home, ".config/meta-harness/rule-trust.json"), "{");
+      await Bun.write(join(configDirectory(home, env), "rule-trust.json"), "{");
     if (broken === "overlay" || broken === "rule") {
       expect(cli("approve", "--rules", "--target", target).exitCode).toBe(0);
       manifest.commandRules.push("missing.ts");
