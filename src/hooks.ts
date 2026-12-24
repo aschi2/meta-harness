@@ -26,9 +26,35 @@ function isShellTool(value: unknown): value is string {
   return typeof value === "string" && SHELL_TOOLS.has(value);
 }
 
-async function loadCommandRule(path: string): Promise<CommandRule> {
-  const imported = (await import(
-    pathToFileURL(path).href
+let activeCommandRuleOperations = 0;
+let originalExit: typeof process.exit;
+let attemptedExit: Error | undefined;
+
+async function withoutProcessExit<T>(operation: () => T): Promise<Awaited<T>> {
+  if (activeCommandRuleOperations++ === 0) {
+    originalExit = process.exit;
+    process.exit = (code) => {
+      attemptedExit = new Error(
+        `Command rule called process.exit(${code ?? ""})`,
+      );
+      throw attemptedExit;
+    };
+  }
+  try {
+    const result = await operation();
+    if (attemptedExit) throw attemptedExit;
+    return result;
+  } finally {
+    if (--activeCommandRuleOperations === 0) {
+      process.exit = originalExit;
+      attemptedExit = undefined;
+    }
+  }
+}
+
+export async function loadCommandRule(path: string): Promise<CommandRule> {
+  const imported = (await withoutProcessExit(
+    () => import(pathToFileURL(path).href),
   )) as Partial<CommandRule>;
   if (typeof imported.id !== "string" || typeof imported.check !== "function")
     throw new Error("rule module must export id and check(context)");
@@ -39,7 +65,7 @@ async function checkCommandRule(
   rule: CommandRule,
   context: HookContext,
 ): Promise<string | null> {
-  const message = await rule.check(context);
+  const message = await withoutProcessExit(() => rule.check(context));
   if (message !== null && typeof message !== "string")
     throw new Error("check(context) must return a string or null");
   return message;
@@ -73,7 +99,17 @@ export async function runCommandRuleFixture(
   rulePath: string,
   fixturePath: string,
 ): Promise<{ passed: number; failures: string[] }> {
-  const rule = await loadCommandRule(rulePath);
+  let rule;
+  try {
+    rule = await loadCommandRule(rulePath);
+  } catch (error) {
+    return {
+      passed: 0,
+      failures: [
+        `${rulePath}: ${error instanceof Error ? error.message : String(error)}`,
+      ],
+    };
+  }
   let fixture;
   try {
     fixture = parseCommandRuleFixture(await Bun.file(fixturePath).json());

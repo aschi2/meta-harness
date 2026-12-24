@@ -18,7 +18,6 @@ import { SHELL_TOOLS } from "./hook-context.ts";
 import { astGrepArgs } from "./code-rules.ts";
 import { diskFile, safePath } from "./files.ts";
 import { isDeepStrictEqual } from "node:util";
-import { pathToFileURL } from "node:url";
 
 export type LearnKind = "command" | "code";
 export type LearnScope = "overlay" | "harness" | `pack:${string}`;
@@ -394,12 +393,8 @@ async function runAstRuleTest(
 
 async function ruleId(path: string, command: boolean): Promise<string> {
   if (command) {
-    const imported = (await import(pathToFileURL(path).href)) as {
-      id?: unknown;
-    };
-    if (typeof imported.id !== "string")
-      throw new Error(`${path}: rule must export id`);
-    return imported.id;
+    const { loadCommandRule } = await import("./hooks.ts");
+    return (await loadCommandRule(path)).id;
   }
   const parsed = objectRecord(Bun.YAML.parse(await Bun.file(path).text()));
   if (typeof parsed?.id !== "string")

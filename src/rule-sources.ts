@@ -1,7 +1,7 @@
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { readHarness } from "./apply.ts";
-import { safePath } from "./files.ts";
+import { MANIFEST_PATH, safePath } from "./files.ts";
 import { overlayPacks } from "./overlay.ts";
 import { localRulePaths, ruleApprovals } from "./rule-trust.ts";
 import type { LoadedPack } from "./packs.ts";
@@ -25,8 +25,16 @@ export interface RuleSource {
 export async function harnessRoot(cwd: string): Promise<string | undefined> {
   let directory = resolve(cwd);
   while (true) {
-    if (await Bun.file(join(directory, ".harness/manifest.json")).exists())
-      return await realpath(directory);
+    const manifestPath = join(directory, MANIFEST_PATH);
+    const harness = await stat(dirname(manifestPath)).catch(() => undefined);
+    if (harness?.isDirectory()) {
+      const found = await lstat(manifestPath).then(
+        () => true,
+        (error: NodeJS.ErrnoException) =>
+          error.code !== "ENOENT" && error.code !== "ENOTDIR",
+      );
+      if (found) return await realpath(directory);
+    }
     if (dirname(directory) === directory) return undefined;
     directory = dirname(directory);
   }

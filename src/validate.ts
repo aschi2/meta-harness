@@ -14,6 +14,9 @@ export interface ValidationResult {
   errors: string[];
 }
 
+export const noPacksError = (root: string) =>
+  `${root}: no pack.json files found`;
+
 export async function validate(path: string): Promise<ValidationResult> {
   const root = resolve(path);
   const manifests: string[] = [];
@@ -35,8 +38,7 @@ export async function validate(path: string): Promise<ValidationResult> {
       }
     }
     manifests.sort();
-    if (manifests.length === 0)
-      errors.push(`${root}: no pack.json files found`);
+    if (manifests.length === 0) errors.push(noPacksError(root));
     for (const manifestPath of manifests) {
       try {
         const input: unknown = await Bun.file(manifestPath).json();
