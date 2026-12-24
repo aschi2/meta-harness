@@ -1,8 +1,20 @@
 import { INTEGRATION_TIMEOUT_MS } from "./constants.ts";
 import { afterEach, expect, test } from "bun:test";
-import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  cp,
+  mkdtemp,
+  mkdir,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { init } from "../src/apply.ts";
 import { configDirectory } from "../src/config.ts";
 import { contextFromEvent } from "../src/hook-context.ts";
@@ -651,10 +663,36 @@ test(
   INTEGRATION_TIMEOUT_MS,
 );
 
+const sourceFailures = {
+  manifest: "JSON Parse error",
+  pack: "missing-pack",
+  rule: "missing.ts",
+  trust: "JSON Parse error",
+  overlay: "Overlay invalid",
+  "unlistable overlay": "EACCES",
+  "unsearchable overlay": "EACCES",
+  "unlistable overlay pack": "EACCES",
+  "unreadable harness": "EACCES",
+  "manifest directory": "expected a regular file",
+  "dangling manifest": "expected a regular manifest file",
+};
+
+const permissionFailures = new Set([
+  "unlistable overlay",
+  "unsearchable overlay",
+  "unlistable overlay pack",
+  "unreadable harness",
+]);
 test.each(
-  ["manifest", "pack", "rule", "trust", "overlay"].flatMap((broken) =>
-    ["pre-tool-use", "stop"].map((event) => ({ broken, event })),
-  ),
+  (Object.keys(sourceFailures) as (keyof typeof sourceFailures)[])
+    .filter(
+      (broken) =>
+        !permissionFailures.has(broken) ||
+        (process.platform !== "win32" && process.getuid?.() !== 0),
+    )
+    .flatMap((broken) =>
+      ["pre-tool-use", "stop"].map((event) => ({ broken, event })),
+    ),
 )(
   "hook sources survive %j and non-hook commands stay strict",
   async ({ broken, event }) => {
@@ -714,23 +752,174 @@ test.each(
     }
     if (broken === "trust")
       await Bun.write(join(configDirectory(home, env), "rule-trust.json"), "{");
-    if (broken === "overlay" || broken === "rule") {
+    const projectSurvives =
+      broken === "overlay" ||
+      broken === "rule" ||
+      broken.startsWith("unlistable overlay") ||
+      broken === "unsearchable overlay";
+    if (projectSurvives)
       expect(cli("approve", "--rules", "--target", target).exitCode).toBe(0);
+    if (broken === "overlay" || broken === "rule") {
       manifest.commandRules.push("missing.ts");
       await Bun.write(
         join(overlay, "pack.json"),
         broken === "rule" ? JSON.stringify(manifest) : "{",
       );
     }
+    const run = (cwd: string, ruleOverlay = overlay) =>
+      Bun.spawnSync(
+        [
+          process.execPath,
+          join(import.meta.dir, "../src/cli.ts"),
+          "hook",
+          event,
+          "--overlay",
+          ruleOverlay,
+        ],
+        {
+          env,
+          stdin: Buffer.from(
+            JSON.stringify({
+              cwd,
+              tool_name: "Bash",
+              tool_input: { command: "git push --force" },
+            }),
+          ),
+        },
+      );
+    const manifestPath = join(target, ".harness", "manifest.json");
+    if (broken === "manifest directory" || broken === "dangling manifest") {
+      const noProject = run(directory);
+      expect(noProject.exitCode).toBe(0);
+      expect(noProject.stderr.toString()).toBe("");
+      await rm(manifestPath);
+      if (broken === "manifest directory") {
+        const empty = join(directory, "empty");
+        await mkdir(empty);
+        for (const path of [empty, join(directory, "missing")]) {
+          const allowed = run(target, path);
+          expect(allowed.exitCode).toBe(0);
+          expect(allowed.stdout.toString()).toBe("{}\n");
+          expect(allowed.stderr.toString()).toBe("");
+        }
+        const withoutManifest = run(target);
+        expect(withoutManifest.stdout.toString()).toBe(
+          event === "pre-tool-use"
+            ? noProject.stdout.toString()
+            : '{"decision":"block","reason":"sample.ts:1: banned identifier [synthetic-error]"}\n',
+        );
+        expect(withoutManifest.stderr.toString()).toBe("");
+        await mkdir(manifestPath);
+      } else {
+        await symlink(join(directory, "missing"), manifestPath, "junction");
+      }
+    }
+    const overlayPack = join(overlay, "personal-rules");
+    if (broken === "unlistable overlay pack") {
+      const files = await readdir(overlay);
+      await mkdir(overlayPack);
+      for (const file of files)
+        await rename(join(overlay, file), join(overlayPack, file));
+    }
+    const restricted =
+      broken === "unlistable overlay pack"
+        ? overlayPack
+        : projectSurvives
+          ? overlay
+          : join(target, ".harness");
+    const strictCommands = [["check", "--target", target]];
+    if (broken !== "trust")
+      strictCommands.push(["learn", "test", "--target", target]);
+    const permissionCase = permissionFailures.has(broken);
+    if (permissionCase)
+      await chmod(
+        restricted,
+        broken === "unsearchable overlay" ? 0o600 : 0o000,
+      );
+    let result;
+    let strictResults;
+    try {
+      result = run(target);
+      strictResults = strictCommands.map((args) => cli(...args));
+    } finally {
+      if (permissionCase) await chmod(restricted, 0o700);
+    }
+    expect(result.exitCode).toBe(0);
+    const output = result.stdout.toString();
+    if (event === "pre-tool-use") {
+      expect(JSON.parse(output).hookSpecificOutput.permissionDecision).toBe(
+        "deny",
+      );
+      expect(output.includes("local rule ran")).toBe(projectSurvives);
+      if (!projectSurvives)
+        expect(
+          JSON.parse(output).hookSpecificOutput.permissionDecisionReason,
+        ).toContain("Use git push --force-with-lease");
+    } else expect(JSON.parse(output).decision).toBe("block");
+    const diagnostic = result.stderr.toString();
+    expect(
+      diagnostic
+        .split("\n")
+        .filter((line) => line.includes("rules unavailable:")),
+    ).toHaveLength(1);
+    expect(diagnostic).not.toContain("instruction-budget:");
+    expect(diagnostic).toContain(sourceFailures[broken]);
+    for (const strict of strictResults) {
+      expect(strict.exitCode).not.toBe(0);
+      expect(strict.stderr.toString()).toContain(sourceFailures[broken]);
+      expect(strict.stderr.toString()).not.toContain("rules unavailable:");
+    }
+  },
+  INTEGRATION_TIMEOUT_MS,
+);
+
+test.each(["import", "async check", "check that catches the exit"])(
+  "a command rule that calls process.exit during %s leaves later rules and fixtures running",
+  async (phase) => {
+    const directory = await tempDirectory();
+    const target = join(directory, "target");
+    const overlay = join(directory, "overlay");
+    const home = join(directory, "home");
+    await init({
+      target,
+      packName: "coding",
+      planPath: join(import.meta.dir, "fixtures", "plan.json"),
+      overlay,
+    });
+    await cp(join(import.meta.dir, "..", "examples", "overlay"), overlay, {
+      recursive: true,
+    });
+    const rulePath = join(target, ".harness", "rules", "command", "exiting.ts");
+    await Bun.write(
+      rulePath,
+      phase === "import"
+        ? 'await Promise.resolve(); process.exit(42); export const id = "exiting"; export const check = () => null;'
+        : phase === "async check"
+          ? 'export const id = "exiting"; export async function check() { await Promise.resolve(); process.exit(42); }'
+          : 'export const id = "exiting"; export function check() { try { process.exit(42); } catch { return null; } }',
+    );
+    const fixture = await Bun.file(
+      join(overlay, "rule-tests", "no-force-push.json"),
+    ).json();
+    const fixturePath = join(target, ".harness", "rule-tests", "exiting.json");
+    await Bun.write(
+      fixturePath,
+      JSON.stringify({ ...fixture, ruleId: "exiting" }),
+    );
+    const env = {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      APPDATA: join(home, "AppData"),
+    };
+    const cli = join(import.meta.dir, "..", "src", "cli.ts");
+    const approved = Bun.spawnSync(
+      [process.execPath, cli, "approve", "--rules", "--target", target],
+      { env },
+    );
+    expect(approved.exitCode).toBe(0);
     const result = Bun.spawnSync(
-      [
-        process.execPath,
-        join(import.meta.dir, "../src/cli.ts"),
-        "hook",
-        event,
-        "--overlay",
-        overlay,
-      ],
+      [process.execPath, cli, "hook", "pre-tool-use", "--overlay", overlay],
       {
         env,
         stdin: Buffer.from(
@@ -743,38 +932,53 @@ test.each(
       },
     );
     expect(result.exitCode).toBe(0);
-    const output = result.stdout.toString();
-    if (event === "pre-tool-use") {
-      expect(JSON.parse(output).hookSpecificOutput.permissionDecision).toBe(
-        "deny",
-      );
-      expect(output.includes("local rule ran")).toBe(
-        broken === "overlay" || broken === "rule",
-      );
-    } else expect(JSON.parse(output).decision).toBe("block");
-    const diagnostic = result.stderr.toString();
     expect(
-      diagnostic
-        .split("\n")
-        .filter((line) => line.includes("rules unavailable:")),
-    ).toHaveLength(1);
-    expect(diagnostic).not.toContain("instruction-budget:");
-    const loadError = {
-      manifest: "JSON Parse error",
-      pack: "missing-pack",
-      rule: "missing.ts",
-      trust: "JSON Parse error",
-      overlay: "Overlay invalid",
-    }[broken]!;
-    const strictCommands = [["check", "--target", target]];
-    if (broken !== "trust")
-      strictCommands.push(["learn", "test", "--target", target]);
-    for (const args of strictCommands) {
-      const strict = cli(...args);
-      expect(strict.exitCode).not.toBe(0);
-      expect(strict.stderr.toString()).toContain(loadError);
-      expect(strict.stderr.toString()).not.toContain("rules unavailable:");
-    }
+      JSON.parse(result.stdout.toString()).hookSpecificOutput,
+    ).toMatchObject({
+      permissionDecision: "deny",
+      permissionDecisionReason:
+        "Use git push --force-with-lease so the push cannot overwrite remote commits added since your last fetch.",
+    });
+    const message = "Command rule called process.exit(42)";
+    expect(result.stderr.toString()).toBe(
+      `meta-harness: ${phase === "import" ? await realpath(rulePath) : "exiting"}: ${message}\n`,
+    );
+    const learned = Bun.spawnSync(
+      [
+        process.execPath,
+        cli,
+        "learn",
+        "test",
+        "--target",
+        target,
+        "--overlay",
+        overlay,
+      ],
+      { env },
+    );
+    expect(learned.exitCode).toBe(1);
+    expect(learned.stderr.toString()).toContain(message);
+    const fixtures = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `
+        import { runCommandRuleFixture } from ${JSON.stringify(pathToFileURL(join(import.meta.dir, "..", "src", "hooks.ts")).href)};
+        const originalExit = process.exit;
+        const report = await runCommandRuleFixture(${JSON.stringify(rulePath)}, ${JSON.stringify(fixturePath)});
+        console.log(JSON.stringify({ ...report, restored: process.exit === originalExit }));
+      `,
+      ],
+      { env },
+    );
+    expect(fixtures.exitCode).toBe(0);
+    const report = JSON.parse(fixtures.stdout.toString());
+    expect(report.passed).toBe(0);
+    expect(report.restored).toBe(true);
+    expect(report.failures).toHaveLength(
+      phase === "import" ? 1 : fixture.cases.length,
+    );
+    for (const failure of report.failures) expect(failure).toContain(message);
   },
   INTEGRATION_TIMEOUT_MS,
 );

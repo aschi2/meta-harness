@@ -2,7 +2,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { configDirectory } from "./config.ts";
 import { loadPackAt, type LoadedPack } from "./packs.ts";
-import { validate } from "./validate.ts";
+import { noPacksError, validate } from "./validate.ts";
 
 export function overlayDirectory(override?: string): string {
   return resolve(
@@ -21,7 +21,8 @@ export async function overlayPacks(override?: string): Promise<LoadedPack[]> {
   });
   if (!exists) return [];
   const result = await validate(root);
-  if (result.manifests.length === 0 && exists.isDirectory()) return [];
+  const empty = result.errors.every((error) => error === noPacksError(root));
+  if (result.manifests.length === 0 && exists.isDirectory() && empty) return [];
   if (result.errors.length)
     throw new Error(`Overlay invalid: ${result.errors.join("; ")}`);
   const packs: LoadedPack[] = [];
