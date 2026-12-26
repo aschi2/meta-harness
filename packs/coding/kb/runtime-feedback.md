@@ -1,40 +1,34 @@
 ---
 topic: runtime-feedback
-reviewed: 2026-09-02
+reviewed: 2026-12-26
 ---
 
-# Runtime feedback and debugging surfaces
+# Runtime feedback
 
-How agents see what running code actually does. Vendors state the problem identically: "coding agents are not able to see what the code they generate actually does when it runs" (https://developer.chrome.com/blog/chrome-devtools-mcp, 2025-09-23; https://nextjs.org/blog/agentic-future, 2026-02-12). The harness closes that gap per project kind.
+Expose running behavior through existing tools before adding integrations. Agents need observable results, not only generated code (https://developer.chrome.com/blog/chrome-devtools-mcp, 2025-09-23).
 
-## Logs first (the highest-ROI surface)
+## Logs and startup
 
-- Log to a FILE as well as the terminal, always, and document the path in AGENTS.md — the agent reads logs without human relay (https://lucumr.pocoo.org/2025/6/12/agentic-coding/, 2025-06-12). Balance verbosity for token economy.
-- Browser-console → terminal forwarding is now framework-mainstream: Next.js ≥16.2 ships it default-on at error level, explicitly for agents; Vite has a forward plugin (https://nextjs.org/blog/next-16-2-ai, 2026-03-18; https://github.com/mitsuhiko/vite-console-forward-plugin, 2025). Wire the repo's equivalent.
-- Debug-mode flow artifacts to stdout — magic-link emails logged so the agent completes sign-in unaided; scoped API keys so it can curl any endpoint (https://lucumr.pocoo.org/2025/6/12/agentic-coding/, 2025-06-12; https://steipete.me/posts/just-talk-to-it, 2025-10-14). Document seeded test accounts and the seed command.
-- Actionable error output is state of the art: labeled fix menus with doc URLs in build/dev output, "written for agents" (https://nextjs.org/blog/next-16-3-ai-improvements, 2026-06-26) — an advisory-report item for repos with poor error messages.
+Document an existing log file and launch command, enable browser-console forwarding where supported, and provide safe synthetic auth/seed flows so agents can finish checks. Debug-only auth links or scoped test credentials must not leak production secrets (https://lucumr.pocoo.org/2025/6/12/agentic-coding/, 2025-06-12). Favor actionable errors with repair steps and docs. Use one dev entry point and a duplicate-start guard naming the PID/log path; verify a fresh build before diagnosing runtime behavior [preference].
 
-## Dev-server management
+Read the selected framework's official docs before wiring logs/startup. For Next.js, https://nextjs.org/docs and https://nextjs.org/blog/next-16-2-ai: what console forwarding, server locking and local docs already exist in the installed version? Preserve native machinery instead of adding duplicates.
 
-Single entry command (`make dev`), duplicate-start guard with an actionable error naming PID + log path — now a framework feature (Next 16.2's lock file) because agents "frequently attempt to start the server without knowing one is running" (https://nextjs.org/blog/next-16-2-ai, 2026-03-18); pidfile guard is the generic equivalent. Background/persistent sessions via the harness's background-task support or tmux.
+## Browser loop
 
-## Browser loops (web repos)
+Choose one surface: already installed/native first, then CLI, then MCP. No rigorous head-to-head establishes a universal winner. Match diagnostic needs to official docs at generation time:
 
-- One browser surface, documented in AGENTS.md — not several. Current options: **agent-browser** (Vercel's CLI — snapshot + deterministic refs, console/network/screenshots/vitals/React introspection; fastest-adopted tool in the space, and CLI means near-zero context cost — https://github.com/vercel-labs/agent-browser, 2026), **chrome-devtools-mcp** (perf traces, network, console — https://developer.chrome.com/blog/chrome-devtools-mcp, 2025-09-23), **Playwright MCP** (accessibility-tree based, what Copilot's agent ships — https://github.com/microsoft/playwright-mcp, current), or the harness's native browser (Claude in Chrome/Cursor browser). Prefer already-installed native tools, then CLI, then MCP (see mcp-and-tools.md). No rigorous head-to-head exists — pick by what the team already runs.
-- Headed vs headless is itself the steered/autonomous knob: Playwright MCP defaults headed "so you can see what's happening" (useful for a steered reviewer watching the agent work), while Playwright CLI defaults headless, the autonomous requirement for unattended/no-display runs (https://playwright.dev/docs/getting-started-mcp and https://playwright.dev/docs/getting-started-cli, current).
-- Screenshot-compare verification: well-supported for CATCHING regressions and verifying "it renders" (official prompt pattern: implement → screenshot → compare → fix; https://code.claude.com/docs/en/best-practices, current); unproven for pixel-accurate refinement — the one controlled study found self-revision-from-screenshots near-useless on 2024-era models (https://arxiv.org/abs/2403.03163, NAACL 2025). Encode it as a verification step, not a design-iteration engine. Steered: a human reviews the resulting PR, so the agent's own screenshot judgment is an acceptable first pass. Autonomous: no human backstop, so prefer a deterministic check (pixel-diff/threshold against a pinned baseline, or the existing test oracle) over LLM self-assessment of a screenshot [heuristic, consistent with the self-revision finding above].
-- Visual snapshot tests (Playwright `toHaveScreenshot`) only with environment-pinned baselines (CI container) — cross-platform rendering makes local baselines flaky (https://playwright.dev/docs/test-snapshots, current). Accessibility: Playwright + axe-core as a gate where the team wants it (https://playwright.dev/docs/accessibility-testing, current).
-- Design-system repos: expose the system (Storybook MCP) so generation conforms instead of hallucinating components (https://www.chromatic.com/blog/introducing-published-storybook-mcp-servers/, 2026-03-23).
+- https://github.com/vercel-labs/agent-browser — which snapshot/reference and debugging operations are available?
+- https://developer.chrome.com/blog/chrome-devtools-mcp — which performance/network diagnostics justify MCP?
+- https://playwright.dev/docs/getting-started-cli and https://playwright.dev/docs/getting-started-mcp — headed versus headless operation, session lifecycle and unattended support?
+- https://playwright.dev/docs/test-snapshots and https://playwright.dev/docs/accessibility-testing — how to pin visual baselines and integrate the team's accessibility gate?
+- https://storybook.js.org/docs/ai — what component knowledge/testing can the existing design system expose?
 
-## Debuggers and profilers
+Use screenshots to catch regressions and verify rendering, not as proof of pixel-perfect self-refinement: one controlled study found screenshot self-revision nearly useless on older models (https://arxiv.org/abs/2403.03163, NAACL 2025). Steered: a human can judge the result. Unattended: prefer deterministic pixel-diff thresholds or existing test oracles over sole model judgment [heuristic]. Pin the rendering environment and keep baseline acceptance independent of the implementer.
 
-- Log/print-first is the de facto practice; interactive debugger access measurably helps (agents with pdb beat agents without across 9 models — https://arxiv.org/abs/2503.21557, 2025-03) but models use debuggers unreliably and ecosystem adoption is ~two orders of magnitude behind browser tools. Default: do NOT wire debuggers into a generated harness; note LLDB's first-party MCP (https://lldb.llvm.org/use/mcp.html, current) as an option for native-code repos on demand.
-- Web perf profiling comes free with the browser surface (DevTools MCP traces, agent-browser vitals); standalone profiler MCPs are embryonic — skip.
-- Prod-issue reproduction: observability CLI/MCP (sentry-cli is officially recommended; Sentry/Grafana MCPs exist) only for teams already on those services.
+## Other diagnostics
 
-## Generator checklist by project kind
+Logs first. Debugger access improved results across nine models, but use was unreliable (https://arxiv.org/abs/2503.21557, 2025-03). Do not wire a debugger by default; for native-code requests read https://lldb.llvm.org/use/mcp.html and answer whether its current interface solves the observed problem. Use browser profiling before a standalone profiler integration. Observability CLI/MCP is justified only for services already used by the team [preference].
 
-- **Web app**: browser surface + console forwarding + dev-server guard + log file + agent auth path + screenshot-verify convention; a11y/visual gates optional.
-- **API service**: log-to-file + curl-able endpoints with scoped creds + seed command + structured errors; observability tool if the team has one.
-- **CLI tool**: fast runnable check per feature; millisecond run commands; graceful misuse handling ("no such thing as user error" — tools must explain themselves); no browser/debugger wiring.
-- **Mobile**: simulator tooling exists and is maturing (XcodeBuildMCP, ios-simulator skills) — see archetypes for specifics when generated.
+## Project fit
+
+Web: browser, logs, console, safe auth, startup guard and screenshot verification when needed. API: readable errors, scoped endpoint tests, log/seed commands. CLI: fast runnable checks and actionable misuse errors, no browser. Mobile: device verification and build freshness (archetypes/mobile.md). This is a discovery checklist, not automatic scaffolding.

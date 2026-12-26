@@ -1,11 +1,11 @@
 {
-  "//": "Generator: fill from verified repo commands; delete hooks whose tooling the repo lacks. Rules: kb/automation-surface.md. Remove this key before writing.",
+  "//": "Generator: opt-in only for a demonstrated need; verify repo commands and jq, delete unsupported hooks. Rules: kb/automation-surface.md. Remove this key before writing.",
   "permissions": {
     "allow": [
-      "Bash({{test_command}}*)",
-      "Bash({{lint_command}}*)",
-      "Bash(git status*)",
-      "Bash(git diff*)"
+      "Bash({{test_command}})",
+      "Bash({{lint_command}})",
+      "Bash(git status)",
+      "Bash(git diff)"
     ],
     "deny": [
       "Read(.env)",
@@ -21,8 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "{{format_touched_file_command}}",
-            "async": true
+            "command": "{{format_touched_file_command}}"
           }
         ]
       }
@@ -32,7 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "{{cheap_check_suite_command}} || exit 2",
+            "command": "stop_hook_active=$(jq -r '.stop_hook_active == true') || { printf '%s\\n' 'Cannot read Stop hook input' >&2; exit 2; }; if [ \"$stop_hook_active\" = true ]; then exit 0; fi; { {{cheap_check_suite_command}}; } 1>&2 || exit 2",
             "timeout": 120
           }
         ]

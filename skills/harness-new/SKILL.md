@@ -23,6 +23,8 @@ The agent interviews and writes tailored prose; the core performs every target f
 - For PRDs, extract domain, planned stack and constraints; use `packs/coding/kb/spec-and-planning.md` and `packs/coding/kb/agent-friendly-code.md` for sequencing.
 - Security: if the `secure-code` skill is installed and the repo has code, offer to run `secure-code bootstrap` after applying the plan, and list its guard as the enforcer for security rules. Its files belong to secure-code, not the plan; never copy its rules into `.harness/rules/`.
 
+Before planning a coding harness, fetch the official pages linked by the matching KB topics for every selected tool. Resolve instruction loading, config syntax, permissions, hooks, skills and installed-version compatibility from those pages, not remembered product facts. If a page cannot be fetched, name it and the unresolved question; do not invent configuration. Preserve existing working configuration pending verification.
+
 ## 2. Tailor the plan
 
 Read the selected pack's declared knowledge, templates and formats. For coding only, include matching topics in `packs/coding/kb/`, `packs/coding/kb/languages/*.md` and `packs/coding/kb/archetypes/*.md`. Apply conditional guidance and identify contested choices. Every profile must match its pack's declared schema.
@@ -35,7 +37,7 @@ Write a JSON plan conforming to the bundled `schemas/plan.schema.json`:
 - Use `managed` for generator instructions such as coding AGENTS.md: edits are reported and merged on update, not failed as drift. Use `seed` for workflow plans, logs and wiki pages: init writes them once, then the workflow owns them. Use `owner` for constraints such as profile.json and the coaching library: changes fail check until the owner runs `meta-harness approve <path>`. Packs force their declared owner paths into owner mode and maintenance protects them. Legacy plans without a mode default to managed.
 - `adopted: true`: only on entries intentionally replacing existing files after their content was considered. Never use it to bypass an unexplained collision.
 
-Keep instructions within the selected tool's budgets. Include only justified actions, checks and navigation. For wiki work, preserve immutable sources and the chosen edit-approval policy. For coaching, preserve owner/clinician precautions and the owner-controlled library. If those inputs are missing, request them rather than creating a real plan or safety library. State the planned files and tailoring decisions before applying.
+Start a coding harness with only verified commands, conventions that differ from defaults, and known project-specific traps. There is no size floor; keep each instruction file within the 200-line ceiling and the selected tool's budgets. Add further rules when the same mistake happens a second time (https://code.claude.com/docs/en/memory#when-to-add-to-claudemd). Hooks, extra docs, skills and maintenance roles require a demonstrated need; do not fill every template section. Preserve still-true existing content and explain proposed removals. Include only justified actions, checks and navigation. For wiki work, preserve immutable sources and the chosen edit-approval policy. For coaching, preserve owner/clinician precautions and the owner-controlled library. If those inputs are missing, request them rather than creating a real plan or safety library. State the planned files and tailoring decisions before applying.
 
 ## 3. Apply and review
 

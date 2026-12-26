@@ -16,6 +16,7 @@ conditions under which each applies (repo size, stack, tool).>
 
 Rules:
 
+- Keep decision guidance (what to choose, when and why) and dated measured results. Volatile product versions, events, defaults, plans, flags, limits and feature inventories stay on official pages: link each group and state the question generation must answer. Generators fetch selected tools’ pages before planning and report unavailable sources. Enforced budgets remain in pack.json.
 - Every non-obvious claim cites its source inline: `(URL, date)`. Uncited statements are allowed only when explicitly labeled `[preference]` (a deliberate opinion, not research) or `[heuristic]` (works in practice, no strong source).
 - Contested guidance is presented as contested, with both positions and a stated default.
 - Where guidance differs between engineer-steered sessions and autonomous/unattended runs, state both halves explicitly ("Steered: … Autonomous: …"). A rule written once applies to both modes; only write it once when the evidence supports that.

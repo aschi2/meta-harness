@@ -5,6 +5,8 @@ description: Refresh the meta-harness knowledge base with current best practices
 
 # harness-research
 
+Refresh decision guidance and dated measured evidence from live research, not a copied product manual. Keep what to choose, when and why. For volatile syntax, versions, events, limits, modes, plans and feature inventories, link the official page and state the question generation must answer from it. Preserve enforced budgets in pack manifests.
+
 Update the knowledge base from live research. The KB is the single source of truth `/harness-new` and `/harness-update` read, so every change must be cited and land as a reviewable diff.
 
 **Work in the meta-harness source checkout**, not the installed plugin cache — edits to a cache are lost on reinstall. If the current directory is inside a plugin cache (a path under `~/.claude/plugins/`), ask the user where the source checkout lives before editing. Capture the pre-refresh Git commit or tree before editing. Use a tree that includes any pre-existing changes to the KB, coding pack manifest, and plugin metadata.
@@ -21,7 +23,7 @@ Update the knowledge base from live research. The KB is the single source of tru
 Spawn one research subagent per in-scope topic, in parallel, each with WebSearch/WebFetch. Per-topic instructions:
 
 - Primary sources first: official docs and engineering blogs of the tool/model vendors, then high-signal practitioners. Every claim needs a URL and a date.
-- Explicitly search for what changed since the topic's `reviewed:` date — new tool releases, new official guidance, retracted or superseded advice.
+- Search for changed recommendations, new measurements and refutations since the topic's `reviewed:` date. Read current official pages to test the decision guidance; retain links and generation-time questions rather than copying product inventories. Name pages that cannot be fetched and mark their questions unresolved.
 - For every rule, ask whether it differs between engineer-steered work (interactive session, human can approve, redirect, triage) and autonomous work (headless `claude -p` / `codex exec`, CI, queue workers, no human until PR review). Report the split with evidence for each side; flag rules the topic file states once that are only right for one mode.
 - Also scan for NEW harness tools gaining real adoption (candidates for `packs/coding/kb/harness-targets.md`) and for KB claims that are now wrong — refutation is as valuable as addition.
 - Return raw structured findings with citations, plus a "disagreements / low-confidence" section. Mark anything unverifiable UNVERIFIED.
@@ -30,6 +32,7 @@ Spawn one research subagent per in-scope topic, in parallel, each with WebSearch
 
 You judge the findings; subagents only gather. For each topic file:
 
+- Remove obsolete or redundant guidance as well as adding evidence. List every removed decision rule and its reason in the changelog. Do not drop a decision rule or measured result merely to reach a word target.
 - Integrate confirmed changes; keep the file's structure (see `packs/coding/kb/README.md` for conventions).
 - Contested or single-source claims get marked as such in place — never presented as consensus.
 - UNVERIFIED findings are dropped, not stored.
@@ -39,7 +42,7 @@ You judge the findings; subagents only gather. For each topic file:
 
 - Add one entry at the TOP of `packs/coding/kb/CHANGELOG.md` (newest-first file) for the refresh, with a unique heading (date + short slug), topics touched, and a bullet per substantive change (added/changed/removed guidance) — this changelog is what `/harness-update` uses to scope upgrades, so a change that isn't logged effectively never happened.
 - If a change affects what generated harnesses should contain, say so explicitly in the final report and recommend running `/harness-update` on live repos.
-- Bump `version` in `.claude-plugin/plugin.json`. Check the source checkout using the output rules below before reporting or running `claude plugin update meta-harness@meta-harness`.
+- Raise the package version and synchronize plugin/marketplace mirrors; raise changed pack versions. Run the output checker below before reporting. Do not update installed plugins as part of research.
 - Show the KB diff (`git diff` if the repo is under git, else summarize per file).
 
 ### Output rules

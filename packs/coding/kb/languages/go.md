@@ -1,40 +1,24 @@
 ---
 topic: languages/go
-reviewed: 2026-08-24
+reviewed: 2026-12-26
 ---
 
-# Go playbook
+# Go
 
-Go's agent advantage is LOOP MECHANICS — fast builds, cached tests, compiler errors as feedback, package-prefixed greppability, no circular imports (https://lucumr.pocoo.org/2026/2/9/a-language-for-agents/, 2026-02-09; https://crawshaw.io/blog/programming-with-llms, 2025-01-06) — not raw model competence (SWE-bench Multilingual put Go near the bottom at 31%, https://www.swebench.com/multilingual.html, 2025). The harness's job is to exploit the loop.
+Exploit fast builds, cached tests, compiler diagnostics and package-level navigation; these are loop advantages, not proof of model competence. One multilingual benchmark resolved 31% despite Go's simple tooling (https://lucumr.pocoo.org/2026/2/9/a-language-for-agents/, 2026-02-09; https://www.swebench.com/multilingual.html, 2025).
 
-## Toolchain
+## Feedback
 
-- Format: gofmt/goimports zero-config; `gofumpt` where the repo already uses it. Lint: **golangci-lint v2** (config needs `version: "2"`; formatters split out; `golangci-lint migrate` upgrades old configs — https://golangci-lint.run/docs/product/migration-guide/, current).
-- Linters that specifically catch agent mistakes (generate these enabled): **errcheck** with `check-blank`/`check-type-assertions` (agents underweight error handling in non-critical paths), **staticcheck**, **govet**, **errorlint**, **nilerr**/**nilnil** (the "checked err then returned nil anyway" pattern), **bodyclose**, **forcetypeassert**, **gosec** (https://golangci-lint.run/docs/linters/, current; https://cloudzy.com/blog/linting-for-ai-generated-code/, 2026-06-22).
-- Agent-tuned lint config details from a real agent-heavy repo: style/complexity linters excluded from `_test.go` (table-driven tests are branchy by design); `max-issues-per-linter: 0` and `max-same-issues: 0` so lint output is never truncated for the agent (https://github.com/netdata/ai-viewer/blob/master/.golangci.yml, 2026-08-24).
+Keep the repo's formatter; use existing lint/type/test checks before custom rules. Prioritize ignored errors, invalid assertions, nil returns, error wrapping and response-body ownership. Do not let style/complexity rules fight legitimate table-driven tests; ensure diagnostics are not silently truncated [preference].
 
-## Verification loop
+Document a verified single-test/subcase invocation. Cached test output is a pass, not a skip; force reruns only when investigating staleness. Race detection's documented 2–20× runtime makes it CI/pre-merge rather than an every-edit hook (https://go.dev/doc/articles/race_detector, cited 2026-08-24). Heavy concurrency can justify leak detection. Generated code needs an explicit regeneration command; module tidying follows dependency changes, and vendoring may solve network-sandbox constraints.
 
-- Single-test: `go test ./pkg -run 'TestName/subcase'` — `-run` is a cacheable flag, so focused loops are fast AND cached. AGENTS.md must say: `(cached)` output means PASS, not skipped; use `-count=1` only on suspected staleness (https://pkg.go.dev/cmd/go, official).
-- `-race` is too slow for the per-edit loop (2–20x runtime) — put it in CI/pre-merge, not hooks (https://go.dev/doc/articles/race_detector, official). Pair with `goleak.VerifyTestMain` for goroutine-leak detection in repos with heavy concurrency (https://github.com/uber-go/goleak, current) [countermeasure pairing is standard practice, not agent-specific evidence].
-- `go generate` never runs automatically — repos with generated code (sqlc, protobuf, templates) get an AGENTS.md line naming the regeneration command and when it's needed (https://pkg.go.dev/cmd/go, official).
+Respect workspace ownership; do not introduce a stray workspace file or commit one against the team's policy. Multi-module repos can justify nested instructions. Prefer existing library functions over hallucinated utilities/hand-rolled duplicates; design/auth/complexity flaws still need review (https://www.hived.space/blog/ai-coding-at-hived, 2026-05-12; https://crawshaw.io/blog/programming-with-agents, 2025-06-08).
 
-## Modules and workspaces
+## Fetch before generation
 
-- Do not commit `go.work` (official guidance — it overrides developers' workspaces and makes CI test wrong versions; https://go.dev/ref/mod#workspaces) — and an agent-created stray go.work silently changes resolution, so gitignore it and note it [inference].
-- `go mod tidy` after dependency changes; vendoring (`go mod vendor`) is worth noting for network-sandboxed agent environments — builds stop touching the network (https://go.dev/ref/mod#vendoring, official).
-- Multi-module repos: nested AGENTS.md per module, standard closest-wins.
+- https://pkg.go.dev/cmd/go and https://go.dev/ref/mod — current focused/cacheable test behavior, generator, module/workspace and vendoring commands?
+- https://golangci-lint.run/docs/product/migration-guide/ and https://golangci-lint.run/docs/linters/ — installed config schema, formatter split and rules for the error/ownership failures above? Do not copy release migrations or option inventories.
+- https://github.com/uber-go/goleak and https://go.dev/gopls/features/mcp — leak checker and native diagnostics/modernization support that solve a real need?
 
-## Failure modes driving the rules
-
-- Ignored errors and nil-pattern mistakes (lint-gated, above); hallucinated APIs and invented test values — countered by the compile/test loop plus an AGENTS.md line to check the team's libraries before hand-rolling (a real team documented agents hallucinating their utility lib's functions and defaulting to hand-rolled loops — https://www.hived.space/blog/ai-coding-at-hived, 2026-05-12).
-- Stale idioms from training data (pre-1.22 loop-var copies): lint for outdated patterns; gopls's modernize analyzer surfaces post-cutoff idioms via diagnostics (https://go.dev/gopls/features/mcp, official).
-- Design-level flaws that compile fine (auth logic, O(n×m) API loops) are documented in agent-built Go — linters don't catch them; that's what review structure is for (https://crawshaw.io/blog/programming-with-agents, 2025-06-08; see team-workflows.md).
-
-## AGENTS.md lines with pedigree
-
-From a shipping agent-built Go product's AGENTS.md (https://github.com/charmbracelet/crush/blob/main/AGENTS.md, 2026-08-24): build/test/single-test/lint commands via task targets; `context.Context` as first param; wrap errors with `fmt.Errorf`; define interfaces in consuming packages, keep them small; `t.Parallel()`/`t.TempDir()` conventions. Plus: suppress verbose test output (token cost) and golden-file update flags where used.
-
-## LSP
-
-gopls ships a built-in MCP server (≥v0.20): `claude mcp add gopls -- gopls mcp`; exposes diagnostics (incl. modernize fixes) and symbol references; `gopls mcp -instructions` emits usage guidance to include in context (https://go.dev/gopls/features/mcp, official, current).
+Project conventions can include context-first parameters, wrapped errors, small consumer-owned interfaces, temp/parallel test practices and golden updates, only when true of this repo (https://github.com/charmbracelet/crush/blob/main/AGENTS.md, observed 2026-08-24). Suppress redundant success chatter, never diagnostic evidence.

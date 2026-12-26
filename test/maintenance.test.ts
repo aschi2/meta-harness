@@ -109,7 +109,7 @@ test(
     const { directory } = await workspace();
     const { packs, manifest } = await readHarness(directory);
     const roles = await packRoles(packs);
-    expect(roles.length).toBe(15);
+    expect(roles.length).toBe(14);
     expect(manifest.packs?.some((pack) => pack.name === "base")).toBe(true);
     for (const role of roles) {
       expect(parseRole(role)).toEqual(role);
@@ -117,6 +117,37 @@ test(
     }
     const invalid = await validate(join(root, "test/fixtures/bad-role"));
     expect(invalid.errors.join("\n")).toContain("maxPullRequests");
+  },
+  INTEGRATION_TIMEOUT_MS,
+);
+
+test(
+  "disabled retired role entries survive check and repeated update without affecting maintenance",
+  async () => {
+    const { directory } = await workspace();
+    const path = join(directory, MAINTENANCE_CONFIG);
+    const config = await Bun.file(path).json();
+    config.roles["correction-miner"] = {
+      enabled: false,
+      cadence: "37 5 * * 5",
+    };
+    await Bun.write(path, JSON.stringify(config));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await check(directory)).errors).toEqual([]);
+      expect(await maintenanceList(directory)).toHaveLength(14);
+      expect((await maintenanceStatus(directory)).join("\n")).not.toContain(
+        "correction-miner",
+      );
+      await expect(
+        maintenanceToggle(directory, "correction-miner", true),
+      ).rejects.toThrow("Unknown maintenance role: correction-miner");
+      await update({
+        target: directory,
+        planPath: join(root, "test/fixtures/plan.json"),
+      });
+      expect(await Bun.file(path).json()).toEqual(config);
+    }
+    expect((await check(directory)).errors).toEqual([]);
   },
   INTEGRATION_TIMEOUT_MS,
 );
@@ -910,7 +941,8 @@ test("evidence headings match despite trailing punctuation and spacing", () => {
     "Static reachability proof covering entry points.",
     "Passing CI results:",
   ];
-  const evidence = "## Static reachability proof  covering entry points\n\n## Passing CI results.\n";
+  const evidence =
+    "## Static reachability proof  covering entry points\n\n## Passing CI results.\n";
   expect(() => validateEvidence(evidence, required)).not.toThrow();
 });
 

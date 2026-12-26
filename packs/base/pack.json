@@ -1,6 +1,6 @@
 {
   "name": "base",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "domain": "any",
   "description": "Domain-neutral harness maintenance roles, included implicitly in every harness.",
   "parts": ["loop"],
@@ -16,7 +16,6 @@
   ],
   "maintenance": [
     "maintenance/knowledge-refresh.md",
-    "maintenance/correction-miner.md",
     "maintenance/harness-check.md"
   ],
   "changelog": "CHANGELOG.md"

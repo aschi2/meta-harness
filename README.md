@@ -49,9 +49,11 @@ Plans are JSON validated against the selected pack's profile schema. See the [pl
 
 Built-in packs are **coding**, **knowledge-wiki**, and **coaching**; **base** roles are included in every harness. Packs are ordinary directories with a `pack.json`, profile schema, knowledge, templates, optional checkers, and maintenance roles. See the [pack authoring guide](https://github.com/aschi2/meta-harness/blob/main/docs/pack-authoring.md) to make one.
 
-Command rules run before shell tools. Code rules use ast-grep during checks and Stop hooks. Repo-local rules must be approved by the owner; personal rules belong in an overlay outside the repo. Install or remove user-level hooks with `meta-harness overlay install` and `meta-harness overlay uninstall`.
+Start coding harnesses with verified commands, nondefault conventions and known project traps. Add rules after repeated mistakes and extra machinery only for a demonstrated need. The KB keeps decision guidance and dated evidence; generation fetches selected tools’ official documentation for current product details.
 
-The security model keeps decisions with the owner: repo rules need owner approval stored outside the repository, and owner-controlled files need approval after edits. Hooks ignore the working directory's Bun config and `.env`, have deadlines, and fail open with diagnostics. Maintenance creates reviewable branches or pull requests; it never auto-merges.
+Prefer project lint/type/test checks, then native permission rules or sandbox controls, then contextual custom rules. Command rules run before shell tools. Code rules use ast-grep during checks and Stop hooks. Repo-local rules must be approved by the owner; personal rules belong in an overlay outside the repo. Install or remove user-level hooks with `meta-harness overlay install` and `meta-harness overlay uninstall`.
+
+The security model keeps decisions with the owner: repo rules need owner approval stored outside the repository, and owner-controlled files need approval after edits. Hooks ignore the working directory's Bun config and `.env`, have deadlines, and fail open with diagnostics. If a hook fails, commands continue; custom hook rules are not a security boundary. Maintenance creates reviewable branches or pull requests; it never auto-merges.
 
 ## Maintenance
 

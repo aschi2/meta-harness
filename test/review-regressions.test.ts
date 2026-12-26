@@ -151,7 +151,7 @@ test.each(['pytest -k "not slow"', "echo {{x}}", "echo C:\\tools\nnext line"])(
     const settings = await Bun.file(
       join(workspace_.target, ".claude/settings.json"),
     ).json();
-    expect(settings.permissions.allow[0]).toBe(`Bash(${value}*)`);
+    expect(settings.permissions.allow[0]).toBe(`Bash(${value})`);
     expect((await check(workspace_.target)).errors).toEqual([]);
   },
   INTEGRATION_TIMEOUT_MS,

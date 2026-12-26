@@ -4,13 +4,13 @@ exports[`fixture plan produces the expected tree, baselines, hashes, and symlink
 {
   ".claude/settings.json": 
 "{
-  "//": "Generator: fill from verified repo commands; delete hooks whose tooling the repo lacks. Rules: kb/automation-surface.md. Remove this key before writing.",
+  "//": "Generator: opt-in only for a demonstrated need; verify repo commands and jq, delete unsupported hooks. Rules: kb/automation-surface.md. Remove this key before writing.",
   "permissions": {
     "allow": [
-      "Bash(bun test*)",
-      "Bash(bun run typecheck*)",
-      "Bash(git status*)",
-      "Bash(git diff*)"
+      "Bash(bun test)",
+      "Bash(bun run typecheck)",
+      "Bash(git status)",
+      "Bash(git diff)"
     ],
     "deny": [
       "Read(.env)",
@@ -26,8 +26,7 @@ exports[`fixture plan produces the expected tree, baselines, hashes, and symlink
         "hooks": [
           {
             "type": "command",
-            "command": "true",
-            "async": true
+            "command": "true"
           }
         ]
       }
@@ -37,7 +36,7 @@ exports[`fixture plan produces the expected tree, baselines, hashes, and symlink
         "hooks": [
           {
             "type": "command",
-            "command": "bun test || exit 2",
+            "command": "stop_hook_active=$(jq -r '.stop_hook_active == true') || { printf '%s\\\\n' 'Cannot read Stop hook input' >&2; exit 2; }; if [ \\"$stop_hook_active\\" = true ]; then exit 0; fi; { bun test; } 1>&2 || exit 2",
             "timeout": 120
           }
         ]
@@ -49,13 +48,13 @@ exports[`fixture plan produces the expected tree, baselines, hashes, and symlink
 ,
   ".harness/baseline/.claude/settings.json": 
 "{
-  "//": "Generator: fill from verified repo commands; delete hooks whose tooling the repo lacks. Rules: kb/automation-surface.md. Remove this key before writing.",
+  "//": "Generator: opt-in only for a demonstrated need; verify repo commands and jq, delete unsupported hooks. Rules: kb/automation-surface.md. Remove this key before writing.",
   "permissions": {
     "allow": [
-      "Bash(bun test*)",
-      "Bash(bun run typecheck*)",
-      "Bash(git status*)",
-      "Bash(git diff*)"
+      "Bash(bun test)",
+      "Bash(bun run typecheck)",
+      "Bash(git status)",
+      "Bash(git diff)"
     ],
     "deny": [
       "Read(.env)",
@@ -71,8 +70,7 @@ exports[`fixture plan produces the expected tree, baselines, hashes, and symlink
         "hooks": [
           {
             "type": "command",
-            "command": "true",
-            "async": true
+            "command": "true"
           }
         ]
       }
@@ -82,7 +80,7 @@ exports[`fixture plan produces the expected tree, baselines, hashes, and symlink
         "hooks": [
           {
             "type": "command",
-            "command": "bun test || exit 2",
+            "command": "stop_hook_active=$(jq -r '.stop_hook_active == true') || { printf '%s\\\\n' 'Cannot read Stop hook input' >&2; exit 2; }; if [ \\"$stop_hook_active\\" = true ]; then exit 0; fi; { bun test; } 1>&2 || exit 2",
             "timeout": 120
           }
         ]
@@ -116,7 +114,7 @@ Keep this.
   ".harness/manifest.json": {
     "files": {
       ".claude/settings.json": {
-        "sha256": "e56008e32ab50321795e0f6bcaa1ed60ba5c58f490cc095bee10969cb1bb75e8",
+        "sha256": "25a0f20a3e1c7ebf57a479a4b30343c4a61688579d8d310f1ccb8881089bc4b5",
       },
       "AGENTS.md": {
         "sha256": "639200f1a325a1c73e535cea7dc76d5d102ae842bdd3db1e6bb8966b13026cca",
@@ -129,16 +127,16 @@ Keep this.
       },
     },
     "generatedAt": "<timestamp>",
-    "kbEntry": "2026-12-01 — project MCP and cloud review refresh",
-    "metaHarnessVersion": "0.15.0",
+    "kbEntry": "2026-12-26 — small harnesses and live product documentation",
+    "metaHarnessVersion": "0.16.0",
     "packs": [
       {
         "name": "base",
-        "version": "0.1.0",
+        "version": "0.2.0",
       },
       {
         "name": "coding",
-        "version": "0.3.0",
+        "version": "0.4.0",
       },
     ],
     "parts": {

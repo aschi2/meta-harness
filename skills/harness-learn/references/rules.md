@@ -2,6 +2,8 @@
 
 Read this when creating or reviewing a rule with `meta-harness learn`.
 
+Prefer existing lint/type/test enforcement, then native Claude permissions or Codex rules/sandbox. Custom rules are for context those cannot express. If the hook itself fails, commands continue: custom hook rules are not a security boundary.
+
 ## Command rules
 
 A TypeScript module exports a stable `id` and `check(context)`. The context has the normalized command, original command text, cwd taken only from the hook event's `cwd`, harness (`claude` or `codex`), raw `entrypoint`, parsed shell invocations, and an `inRepo(root)` helper. `isDelegate` is `true` only for Claude's `sdk` entrypoint, `false` for other Claude entrypoints, and `"unknown"` for Codex. Rules that need stricter delegate detection can inspect `entrypoint`. Return a short block message when the command is unsafe; return `null` when it is allowed. A rule exception is reported to stderr and does not deny the command.

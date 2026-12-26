@@ -1,5 +1,7 @@
 # Hook registration
 
+Custom hook rules allow execution to continue when the hook itself fails. They are not a security boundary. Prefer existing lint/type/test checks, then native Claude permission rules or Codex rules/sandbox before adding contextual custom rules.
+
 Set `"hooks": true` in a generation plan to register the shared PreToolUse and Stop entry point for its selected targets. Target names are `claude-code` and `codex`; profiles without a targets field register both. Existing settings require an explicitly adopted plan entry. The resulting settings are managed files in the checks and loop parts.
 
 Claude Code project settings use `.claude/settings.json`. Codex supports project `.codex/hooks.json`; Codex loads that project layer only after the workspace is trusted. Sources checked 2026-11-03: [Claude Code hooks](https://code.claude.com/docs/en/hooks), [Codex hooks](https://learn.chatgpt.com/docs/hooks).

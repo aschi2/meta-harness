@@ -15,9 +15,13 @@ Re-profile as in `/harness-new`: stack, size, commands, target tools, existing c
 
 Read current `packs/coding/kb/` topics and matching `packs/coding/kb/languages/*.md` and `packs/coding/kb/archetypes/*.md`. Judge which changes apply; explain contested choices and preserve tailored user intent.
 
+Before planning, fetch the official pages linked by the matching KB topics for every selected tool, as in `/harness-new`. Answer current loading, syntax, permission, hook and compatibility questions there. If fetching fails, name the page and unresolved question; preserve working configuration rather than guessing.
+
 ## 2. Write the new plan
 
 Use the bundled `schemas/plan.schema.json` and the coding pack's `packs/coding/profile.schema.json`. Include the source `pack`, current `profile`, tailored `files` and `symlinks`, with each entry's five-part membership. Supply full desired generator content rather than editing target files yourself. Templates and variables follow `/harness-new`.
+
+Look for lines to remove as well as add: stale facts, duplicated enforcement, generic advice and rules with no demonstrated value. Explain removals and preserve still-true user content. New coding instructions contain only verified commands, nondefault conventions and known project-specific traps; no size floor, a 200-line ceiling. Add further rules after the same mistake happens a second time (https://code.claude.com/docs/en/memory#when-to-add-to-claudemd). Add hooks, extra docs, skills or maintenance roles only for a demonstrated need.
 
 Review the proposed changes with the user when requirements are ambiguous. Do not copy machine-specific paths from old manifests. Preserve the external ownership of overlays and machine setup; these are not target files to regenerate.
 

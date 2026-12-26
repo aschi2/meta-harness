@@ -1,6 +1,6 @@
 {
   "name": "coding",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "domain": "coding",
   "description": "Coding harness knowledge, templates, and research topics for AI development agents.",
   "parts": ["context", "knowledge", "actions", "checks", "loop"],
@@ -42,103 +42,103 @@
   "researchTopics": [
     {
       "path": "kb/agent-friendly-code.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/archetypes/cli-library.md",
-      "reviewed": "2026-08-24"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/archetypes/data-ml.md",
-      "reviewed": "2026-08-24"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/archetypes/mobile.md",
-      "reviewed": "2026-09-01"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/archetypes/services-infra.md",
-      "reviewed": "2026-08-27"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/archetypes/web-app.md",
-      "reviewed": "2026-09-01"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/automation-surface.md",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/autonomous-operation.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/code-navigation.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/context-files.md",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/harness-evals.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/harness-targets.md",
-      "reviewed": "2026-12-01"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/languages/cpp.md",
-      "reviewed": "2026-08-24"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/languages/go.md",
-      "reviewed": "2026-08-24"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/languages/python.md",
-      "reviewed": "2026-08-24"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/languages/rust.md",
-      "reviewed": "2026-08-24"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/languages/typescript.md",
-      "reviewed": "2026-08-27"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/mcp-and-tools.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/memory-and-docs.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/model-routing.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/runtime-feedback.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/security.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/spec-and-planning.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/team-workflows.md",
-      "reviewed": "2026-12-01"
+      "reviewed": "2026-12-26"
     },
     {
       "path": "kb/testing-strategy.md",
-      "reviewed": "2026-09-02"
+      "reviewed": "2026-12-26"
     }
   ],
   "profileSchema": "profile.schema.json",
