@@ -9,7 +9,7 @@ Select tools the team actually uses; Claude Code, Codex, Cursor and pi are the c
 
 ## Shared content
 
-AGENTS.md is canonical (https://agents.md/, checked 2026-12-26). Claude Code can now read it directly when no applicable CLAUDE.md or CLAUDE.local.md exists. Existing symlinks and imports remain valid; preserve them. The current meta-harness init output checker still requires a CLAUDE.md symlink when Claude is selected; keep that compatibility shim until the core supports alternatives. Do not instruct users to migrate working shims.
+AGENTS.md is canonical (https://agents.md/, checked 2026-12-26). Claude Code can now read it directly when no applicable CLAUDE.md or CLAUDE.local.md exists. When Claude is selected, default to a CLAUDE.md symlink to AGENTS.md for new projects. The init checker also accepts a regular CLAUDE.md with a line exactly `@AGENTS.md` outside code blocks. Preserve either form and any Claude-only rules.
 
 Keep shared skills in a portable format and directory discovered by every selected tool; add per-tool shims only where needed. Use tool-specific frontmatter only for single-tool projects. Scope nested instruction files by package and verify actual loading rather than assuming every tool uses identical precedence [preference].
 

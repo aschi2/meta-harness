@@ -33,7 +33,7 @@ Write a JSON plan conforming to the bundled `schemas/plan.schema.json`:
 
 - `pack`: the selected pack name; `profile`: the discovered profile validated against that pack's profile schema.
 - `files`: entries with `path`, `parts` (one or more of context, knowledge, actions, checks, loop), a `mode` (`managed`, `seed`, or `owner`), and either `content` or `template` plus string `variables`. Templates must be declared in the pack; paths are target-relative, template paths are pack-relative. Tailor prose; fill every placeholder or use inline content with unnecessary sections removed.
-- `symlinks`: entries with `path`, relative `target`, and `parts`. Canonical instructions remain AGENTS.md, with CLAUDE.md as its symlink when that tool is selected.
+- `symlinks`: entries with `path`, relative `target`, and `parts`. When Claude is selected, default to a `CLAUDE.md` symlink to canonical `AGENTS.md`. If an existing regular `CLAUDE.md` contains a line exactly `@AGENTS.md` outside code blocks, adopt it under `files` with its Claude-only rules intact.
 - Use `managed` for generator instructions such as coding AGENTS.md: edits are reported and merged on update, not failed as drift. Use `seed` for workflow plans, logs and wiki pages: init writes them once, then the workflow owns them. Use `owner` for constraints such as profile.json and the coaching library: changes fail check until the owner runs `meta-harness approve <path>`. Packs force their declared owner paths into owner mode and maintenance protects them. Legacy plans without a mode default to managed.
 - `adopted: true`: only on entries intentionally replacing existing files after their content was considered. Never use it to bypass an unexplained collision.
 
@@ -55,7 +55,7 @@ Review the report and generated artifacts. On refusal, correct the plan or ask a
 ### Output rules
 
 - The plan satisfies the selected pack’s schema and template requirements. Output files, symlinks, and manifest part membership match the applied plan.
-- Existing files require explicit adoption. Adopted seed and owner files and identified immutable files retain their prior state. When Claude is selected, `CLAUDE.md` links to `AGENTS.md`.
+- Existing files require explicit adoption. Adopted seed and owner files and identified immutable files retain their prior state. When Claude is selected, `CLAUDE.md` links to or imports `AGENTS.md`.
 - The target passes the core check, including any configured instruction budgets.
 
 In the command below, set `skill_dir` to the directory containing the loaded `SKILL.md` and `plugin_root` to its plugin root. See [CLI access](../cli.md) for path resolution. Fix every checker failure and rerun it before reporting success. Use the same core version and overlay as the apply command. If you passed `--overlay`, set `META_HARNESS_OVERLAY` to that path for the checker. Pass any additional protected target files as relative paths after the snapshot argument.

@@ -35,6 +35,7 @@ import {
   parseMaintenance,
   parsePlan,
   relativeFile,
+  RESERVED_PATH_PATTERN,
   type InstructionBudget,
 } from "./schema.ts";
 
@@ -68,21 +69,21 @@ async function existingInstructions(
   return [...new Set(found)].sort();
 }
 
-async function instructionChain(
+async function instructionChains(
   target: string,
   budget: InstructionBudget,
+  tracked: string[] | undefined,
   deadline?: number,
-): Promise<string[]> {
+): Promise<Map<string, string[]>> {
   const result = Bun.spawnSync(
     ["git", "-C", target, "rev-parse", "--show-toplevel"],
     { timeout: subprocessTimeout(deadline), killSignal: "SIGKILL" },
   );
-  const canonicalTarget = await realpath(target);
   const root =
     result.exitCode === 0
       ? await realpath(result.stdout.toString().trim())
-      : canonicalTarget;
-  const directories = [canonicalTarget];
+      : target;
+  const directories = [target];
   while (directories[0] !== root) {
     const first = directories[0];
     if (!first || dirname(first) === first) break;
@@ -103,7 +104,49 @@ async function instructionChain(
   }
   for (const directory of directories)
     paths.push(...(await existingInstructions(directory, budget.paths, true)));
-  return paths;
+  const chains = new Map([[target, paths]]);
+  if (!tracked) return chains;
+
+  const candidates = new Set(tracked);
+  if (result.exitCode === 0) {
+    const listing = Bun.spawnSync(
+      [
+        "git",
+        "-C",
+        target,
+        "ls-files",
+        "-z",
+        "--",
+        ...budget.paths.map((path) => `*/${path}`),
+      ],
+      { timeout: subprocessTimeout(deadline), killSignal: "SIGKILL" },
+    );
+    if (listing.exitCode !== 0)
+      throw new Error("Could not list tracked instructions");
+    for (const file of listing.stdout.toString().split("\0"))
+      candidates.add(file);
+  }
+
+  const reserved = new RegExp(RESERVED_PATH_PATTERN);
+  const patterns = budget.paths.map((path) => new Bun.Glob(`**/${path}`));
+  for (const file of [...candidates].sort()) {
+    if (reserved.test(file) || !patterns.some((pattern) => pattern.match(file)))
+      continue;
+    const directory = dirname(join(target, file));
+    if (chains.has(directory)) continue;
+    await safePath(target, file);
+    const nested = await existingInstructions(directory, budget.paths, true);
+    if (!nested.length) continue;
+    let parent = dirname(directory);
+    while (!chains.has(parent)) {
+      nested.unshift(
+        ...(await existingInstructions(parent, budget.paths, true)),
+      );
+      parent = dirname(parent);
+    }
+    chains.set(directory, [...(chains.get(parent) ?? paths), ...nested]);
+  }
+  return chains;
 }
 
 async function measure(
@@ -128,17 +171,30 @@ async function measureBudgets(
   const errors: string[] = [];
   for (const budget of budgets) {
     if (budget.scope === "chain") {
-      const paths = await instructionChain(target, budget, deadline);
-      if (changed && !paths.some((path) => changed.has(resolve(path))))
-        continue;
-      const sizes = await Promise.all(
-        paths.map((path) => measure(path, budget.unit)),
+      const chains = await instructionChains(
+        target,
+        budget,
+        changed ? undefined : files,
+        deadline,
       );
-      const size = sizes.reduce((sum, size) => sum + size, 0);
-      const summary = `${budget.target}: ${size}/${budget.maximum} ${budget.unit} (global + instruction chain)`;
-      messages.push(summary);
-      if (size > budget.maximum)
-        errors.push(`Over budget: ${summary}; ${paths.join(", ")}`);
+      for (const [directory, paths] of chains) {
+        if (changed && !paths.some((path) => changed.has(resolve(path))))
+          continue;
+        const sizes = await Promise.all(
+          paths.map((path) => measure(path, budget.unit)),
+        );
+        const size = sizes.reduce((sum, size) => sum + size, 0);
+        const summary = `${budget.target}: ${size}/${budget.maximum} ${budget.unit} (global + instruction chain)`;
+        if (directory === target) messages.push(summary);
+        if (size > budget.maximum) {
+          const details = paths.map(
+            (path, index) => `${path} (${sizes[index]} ${budget.unit})`,
+          );
+          errors.push(
+            `Over budget: ${summary} in ${relative(target, directory) || "."}; ${details.join(", ")}`,
+          );
+        }
+      }
       continue;
     }
     const directories = new Set([
@@ -318,6 +374,21 @@ export async function check(
   return { messages, errors };
 }
 
+async function importsAgents(content: string): Promise<boolean> {
+  const { Parser } = await import("commonmark");
+  const lines = content.split(/\r\n?|\n/);
+  const walker = new Parser().parse(content).walker();
+  let event;
+  while ((event = walker.next())) {
+    const { node, entering } = event;
+    if (!entering || (node.type !== "paragraph" && node.type !== "heading"))
+      continue;
+    const [[start], [end]] = node.sourcepos;
+    if (lines.slice(start - 1, end).includes("@AGENTS.md")) return true;
+  }
+  return false;
+}
+
 export async function checkAppliedPlan(
   operation: "init" | "update",
   targetPath: string,
@@ -340,6 +411,7 @@ export async function checkAppliedPlan(
 
   const writes = new Map(expected.writes.map((entry) => [entry.path, entry]));
   for (const path of new Set([
+    MANIFEST_PATH,
     ...expected.paths,
     ...writes.keys(),
     ...preservedPaths,
@@ -396,13 +468,16 @@ export async function checkAppliedPlan(
     if (claudeSelected) {
       const instructions = await diskFile(await safePath(target, "AGENTS.md"));
       const link = await diskFile(await safePath(target, "CLAUDE.md"));
-      if (
-        instructions.kind !== "file" ||
-        link.kind !== "symlink" ||
-        isAbsolute(link.target) ||
-        resolve(target, link.target) !== join(target, "AGENTS.md")
-      )
-        errors.push("CLAUDE.md: expected a symlink to canonical AGENTS.md");
+      const symlink =
+        link.kind === "symlink" &&
+        !isAbsolute(link.target) &&
+        resolve(target, link.target) === join(target, "AGENTS.md");
+      const imported =
+        link.kind === "file" && (await importsAgents(link.content));
+      if (instructions.kind !== "file" || !(symlink || imported))
+        errors.push(
+          "CLAUDE.md: expected a symlink to canonical AGENTS.md or a standalone @AGENTS.md import",
+        );
     }
   }
   return errors;

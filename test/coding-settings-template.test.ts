@@ -6,8 +6,10 @@ const templatePath = join(
   "../packs/coding/templates/claude-settings.json.template",
 );
 
-test.skipIf(process.platform === "win32")(
-  "coding Stop template returns diagnostics, passes checks, and stops recursive blocking",
+test.skipIf(
+  process.platform === "win32" || !Bun.which("sh") || !Bun.which("jq"),
+)(
+  "coding Stop template returns diagnostics, passes checks, and stops recursive blocking (requires POSIX sh and jq)",
   async () => {
     const template = await Bun.file(templatePath).text();
     const settings = JSON.parse(

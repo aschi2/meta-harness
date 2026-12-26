@@ -19,7 +19,7 @@ Before planning, fetch the official pages linked by the matching KB topics for e
 
 ## 2. Write the new plan
 
-Use the bundled `schemas/plan.schema.json` and the coding pack's `packs/coding/profile.schema.json`. Include the source `pack`, current `profile`, tailored `files` and `symlinks`, with each entry's five-part membership. Supply full desired generator content rather than editing target files yourself. Templates and variables follow `/harness-new`.
+Use the bundled `schemas/plan.schema.json` and the coding pack's `packs/coding/profile.schema.json`. Include the source `pack`, current `profile`, tailored `files` and `symlinks`, with each entry's five-part membership. Supply full desired generator content rather than editing target files yourself. Templates and variables follow `/harness-new`. Preserve a working `CLAUDE.md` symlink or standalone `@AGENTS.md` import and any Claude-only rules.
 
 Look for lines to remove as well as add: stale facts, duplicated enforcement, generic advice and rules with no demonstrated value. Explain removals and preserve still-true user content. New coding instructions contain only verified commands, nondefault conventions and known project-specific traps; no size floor, a 200-line ceiling. Add further rules after the same mistake happens a second time (https://code.claude.com/docs/en/memory#when-to-add-to-claudemd). Add hooks, extra docs, skills or maintenance roles only for a demonstrated need.
 

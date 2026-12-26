@@ -451,6 +451,7 @@ test(
     try {
       git(root, "init", "--quiet");
       await writeFile(join(root, "AGENTS.md"), "x".repeat(32_769));
+      await Bun.write(join(root, "untouched/AGENTS.md"), "nested");
       await writeFile(join(root, "source.ts"), "baseline\n");
       git(root, "add", ".");
       git(

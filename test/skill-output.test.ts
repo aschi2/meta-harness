@@ -83,6 +83,43 @@ test.each(["init", "update"] as const)(
   INTEGRATION_TIMEOUT_MS,
 );
 
+test.each([
+  ["@AGENTS.md\n", true],
+  ["@AGENTS.md\n---\nClaude rules", true],
+  ["Claude rules\r\n@AGENTS.md\r\nMore rules\r\n", true],
+  ["~~~md\n@AGENTS.md\n~~~\n", false],
+  ["```\n@AGENTS.md\n```\n", false],
+  ["See @AGENTS.md", false],
+  [undefined, false],
+] as const)(
+  "Claude adoption checks the standalone import in %j",
+  async (content, valid) => {
+    const { directory, target, before } = await workspace();
+    const plan = await Bun.file(join(root, "test/fixtures/plan.json")).json();
+    plan.profile.targets = ["claude-code"];
+    plan.symlinks = [];
+    if (content) {
+      for (const path of [target, before])
+        await Bun.write(join(path, "CLAUDE.md"), content);
+      plan.files.push({
+        path: "CLAUDE.md",
+        content,
+        parts: ["context"],
+        adopted: true,
+      });
+    }
+    const planPath = join(directory, "plan.json");
+    await Bun.write(planPath, JSON.stringify(plan));
+    await init({ target, planPath, packName: "coding" });
+    checker(
+      "harness-new",
+      [target, planPath, before, "CLAUDE.md"],
+      valid ? undefined : "CLAUDE.md: expected",
+    );
+  },
+  INTEGRATION_TIMEOUT_MS,
+);
+
 test("learn checker accepts prose and rejects changed protected settings", async () => {
   const { target, before } = await workspace();
   const settings = ".claude/settings.json";

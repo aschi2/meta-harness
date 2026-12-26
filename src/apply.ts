@@ -5,6 +5,7 @@ import {
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   applyWrites,
   assertReady,
@@ -242,7 +243,7 @@ async function newManifest(
     generatedAt: new Date().toISOString(),
     profile: plan.profile,
     files: old?.files ?? {},
-    parts: old?.parts ?? {
+    parts: structuredClone(old?.parts) ?? {
       context: [],
       knowledge: [],
       actions: [],
@@ -416,8 +417,20 @@ async function entryChange(
     writes: [],
     message: `Conflict: ${entry.path} changed type or symlink target; left untouched`,
   };
+  const unchanged = (record: FileRecord): EntryChange => ({
+    kind: "applied",
+    writes: [],
+    record,
+    message: `Unchanged ${entry.path}`,
+  });
   if ("target" in entry) {
     if (previous && !matches(current, previous)) return typeConflict;
+    if (
+      previous &&
+      current.kind === "symlink" &&
+      current.target === entry.target
+    )
+      return unchanged(previous);
     return {
       kind: "applied",
       writes: [{ path: entry.path, symlink: entry.target }],
@@ -452,6 +465,8 @@ async function entryChange(
       message: `Conflict: ${entry.path} has user edits and no regular baseline; left untouched`,
     };
   }
+  if (baseline.content === entry.content && matches(current, previous))
+    return unchanged(previous);
   if (current.content === baseline.content)
     return regularChange(
       entry,
@@ -480,7 +495,8 @@ async function entryChange(
 
 export async function update(options: ApplyOptions): Promise<ApplyReport> {
   const result = await planUpdate(options);
-  await applyWrites(resolve(options.target), result.writes);
+  if (result.writes.length)
+    await applyWrites(resolve(options.target), result.writes);
   return result.report;
 }
 
@@ -590,13 +606,16 @@ export async function planUpdate(options: ApplyOptions) {
     setParts(parts, entry.path, entry.parts);
   }
   manifest.files = Object.fromEntries(records);
-  manifest.deleted = [...deleted].sort();
+  if (deleted.size || old.deleted) manifest.deleted = [...deleted].sort();
   if (seeds.size || old.seedFiles) manifest.seedFiles = [...seeds].sort();
   parseHarnessManifest(manifest);
-  writes.push({
-    path: MANIFEST_PATH,
-    content: `${JSON.stringify(manifest, null, 2)}\n`,
-  });
+  if (
+    !isDeepStrictEqual(manifest, { ...old, generatedAt: manifest.generatedAt })
+  )
+    writes.push({
+      path: MANIFEST_PATH,
+      content: `${JSON.stringify(manifest, null, 2)}\n`,
+    });
   const paths = [
     ...Object.keys(old.files),
     ...(old.seedFiles ?? []),

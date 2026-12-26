@@ -14,6 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { init, planUpdate, update } from "../src/apply.ts";
 import { check } from "../src/check.ts";
 import {
   compileProfileSchema,
@@ -110,6 +111,28 @@ test(
 );
 
 test(
+  "identical updates plan no writes and a parts-only change refreshes the manifest once",
+  async () => {
+    const { target, plan } = await initialize();
+    const options = { target, planPath: plan };
+    const manifest = Bun.file(join(target, ".harness/manifest.json"));
+    const original = await manifest.json();
+    expect((await planUpdate(options)).writes).toEqual([]);
+    await changedPlan(plan, (plan) => {
+      plan.files[1].parts = ["context"];
+    });
+    await update(options);
+    const changed = await manifest.json();
+    expect(changed.generatedAt).not.toBe(original.generatedAt);
+    expect(changed.parts.context).toContain("docs/guide.md");
+    expect((await planUpdate(options)).writes).toEqual([]);
+    await update(options);
+    expect(await manifest.json()).toEqual(changed);
+  },
+  INTEGRATION_TIMEOUT_MS,
+);
+
+test(
   "update replaces unchanged files and merges user edits across repeated updates",
   async () => {
     const { target, plan, directory } = await initialize();
@@ -142,6 +165,7 @@ test(
       run(directory, "update", "--plan", plan, "--target", target).exitCode,
     ).toBe(0);
     expect(await Bun.file(instructions).text()).toContain("User note.");
+    expect((await planUpdate({ target, planPath: plan })).writes).toEqual([]);
   },
   INTEGRATION_TIMEOUT_MS,
 );
@@ -279,6 +303,51 @@ test(
     expect(run(directory, "check", "--target", target).output).toContain(
       "Drift: docs/guide.md",
     );
+  },
+  INTEGRATION_TIMEOUT_MS,
+);
+
+test(
+  "root check reports each over-budget tracked instruction folder once with its active chain",
+  async () => {
+    const { target, plan, directory } = await workspace();
+    await Bun.write(join(directory, "codex-home/AGENTS.md"), "g".repeat(1000));
+    await changedPlan(plan, (plan) => {
+      plan.profile.targets = ["codex"];
+      plan.files[0].content = "r".repeat(16000);
+      for (const [path, size] of [
+        ["docs/AGENTS.md", 1],
+        ["docs/AGENTS.override.md", 16000],
+      ] as const)
+        plan.files.push({
+          path,
+          parts: ["context"],
+          content: "x".repeat(size),
+        });
+    });
+    await init({ target, planPath: plan, packName: "coding" });
+    expect(Bun.spawnSync(["git", "init", "-q", target]).exitCode).toBe(0);
+    await Bun.write(join(target, "docs/api/AGENTS.md"), "nested");
+    expect(
+      Bun.spawnSync(["git", "-C", target, "add", "docs/api/AGENTS.md"])
+        .exitCode,
+    ).toBe(0);
+    const result = run(directory, "check", "--target", target);
+    expect(result.exitCode).toBe(1);
+    const errors = result.output
+      .split("\n")
+      .filter((line) => line.includes("Over budget:"));
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toContain("in docs;");
+    expect(errors[1]).toContain(`in ${join("docs", "api")};`);
+    expect(errors[0]).toContain("33000/32768 bytes");
+    expect(errors[1]).toContain("33006/32768 bytes");
+    for (const error of errors) {
+      expect(error).toContain("AGENTS.md (1000 bytes)");
+      expect(error).toContain("AGENTS.md (16000 bytes)");
+      expect(error).toContain("AGENTS.override.md (16000 bytes)");
+    }
+    expect(errors[1]).toContain("AGENTS.md (6 bytes)");
   },
   INTEGRATION_TIMEOUT_MS,
 );

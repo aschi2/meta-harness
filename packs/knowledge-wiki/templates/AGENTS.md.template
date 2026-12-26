@@ -26,4 +26,4 @@ Use inline Markdown links, reference links, or `[[relative-page]]` links. Links 
 
 Run `{{checker_command}}` from this repository before completing an edit. The Bun checker accepts an optional target argument and prints JSON counts and relative finding paths only. It reads wiki pages, checks raw paths with filesystem metadata only, and inspects Git porcelain status. It never reads raw contents. In Git repositories, raw changes fail, including staged additions; only untracked `raw/inbox/` files are allowed. Outside Git, raw immutability cannot be checked.
 
-Run the repository's tests and `/verify` when available. Do not claim unrun checks passed. Keep `AGENTS.md` canonical and `CLAUDE.md` a symlink to it.
+Run the repository's tests and `/verify` when available. Do not claim unrun checks passed. Keep `AGENTS.md` canonical and preserve the `CLAUDE.md` symlink or `@AGENTS.md` import.
